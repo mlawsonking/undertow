@@ -1,0 +1,366 @@
+// Deterministic game-logic engine. Pure: no DOM, no GPU, no ambient randomness or clock.
+// The player body, drift and dash state machine (M1); enemies, damage, hull, waves, calm
+// pressure and score (M2). Each step emits `state.wake` (dash path segments the fluid layer
+// turns into velocity, a vortex and dye) and `state.events` (for sound and effects).
+// The engine reads the fluid only through `flow`, a coarse grid sampled from the GPU and
+// passed into step(): same inputs + same flow sequence = same game.
+import { ARENA, SIM, DEFAULTS, FLOW, GAME, ENEMY } from './config.js';
+
+export const TICK_HZ = SIM.tickHz;
+const DT = 1 / TICK_HZ;
+const DRIFT_KEEP = Math.exp(-SIM.driftDamping * DT);
+const BODY_R = 8;
+const ticks = (sec) => Math.max(0, Math.round(sec * TICK_HZ));
+
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const secondsToTicks = (s) => Math.max(0, Math.round(s * TICK_HZ));
+
+// opts.sandbox: no spawning (M1 behaviour). opts.demo: attract mode, the player cannot be hurt.
+export function createState(seed, opts = {}) {
+  const rng = mulberry32(seed);
+  const hue0 = Math.round(rng() * 1e6) / 1e6;
+  return {
+    seed: seed >>> 0,
+    tick: 0,
+    phase: 'play',           // 'play' | 'over'
+    sandbox: !!opts.sandbox, demo: !!opts.demo,
+    rng: (seed ^ 0x9e3779b9) >>> 0, // game-logic random stream (spawns), stored so state is plain data
+    arena: { w: ARENA.w, h: ARENA.h },
+    sim: { gridW: SIM.gridW, gridH: SIM.gridH },
+    hue0,                  // seeded palette offset for the dye
+    player: {
+      x: ARENA.w / 2, y: ARENA.h / 2, vx: 0, vy: 0,
+      aimX: ARENA.w / 2, aimY: ARENA.h / 2,
+      mode: 'idle',          // 'idle' | 'dashing'
+      dashTicks: 0,          // ticks left in the current dash
+      dashTotal: 0,
+      cooldownTicks: 0,      // ticks until the next dash may start (counts after a dash ends)
+      dirX: 1, dirY: 0,
+      sign: -1,              // vortex sign of the last dash (+1 or -1)
+      dashCount: 0,
+      hue: 0,
+      hull: GAME.hull,
+      invuln: 0,             // ticks of invulnerability left after a hit
+    },
+    enemies: [], nextId: 1,
+    wave: { n: 0, queue: [], between: true, gap: ticks(GAME.firstWaveDelay), spawnTimer: 0 },
+    calm: 1,
+    flowStats: { meanSpeed: 0, maxSpeed: 0, maxCurl: 0, maxEye: 0, maxStress: 0 },
+    score: 0, kills: 0, wavesCleared: 0, chain: 0, chainTimer: 0,
+    wake: [], events: [],
+  };
+}
+
+function rand(s) {
+  s.rng = (s.rng + 0x6d2b79f5) >>> 0;
+  let t = s.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// ---- flow sampling: flow = { w, h, data: Float32Array(w*h*4) } with (vx, vy, curl, strain)
+// per cell, row 0 at arena y 0. A missing flow is still water.
+export function sampleFlow(flow, x, y, out = [0, 0, 0, 0]) {
+  if (!flow || !flow.data) { out[0] = out[1] = out[2] = out[3] = 0; return out; }
+  const { w, h, data } = flow;
+  let gx = (x / ARENA.w) * w - 0.5, gy = (y / ARENA.h) * h - 0.5;
+  gx = Math.min(Math.max(gx, 0), w - 1); gy = Math.min(Math.max(gy, 0), h - 1);
+  const x0 = Math.floor(gx), y0 = Math.floor(gy), x1 = Math.min(x0 + 1, w - 1), y1 = Math.min(y0 + 1, h - 1);
+  const tx = gx - x0, ty = gy - y0;
+  const a = (y0 * w + x0) * 4, b = (y0 * w + x1) * 4, c = (y1 * w + x0) * 4, d = (y1 * w + x1) * 4;
+  for (let k = 0; k < 4; k++) {
+    const top = data[a + k] + (data[b + k] - data[a + k]) * tx, bot = data[c + k] + (data[d + k] - data[c + k]) * tx;
+    out[k] = top + (bot - top) * ty;
+  }
+  return out;
+}
+
+function updateFlowStats(state, flow) {
+  const st = state.flowStats;
+  let sum = 0, maxS = 0, maxC = 0, maxE = 0, maxT = 0;
+  if (flow && flow.data) {
+    const d = flow.data, n = flow.w * flow.h;
+    for (let i = 0; i < n; i++) {
+      const sp = Math.hypot(d[i * 4], d[i * 4 + 1]), c = Math.abs(d[i * 4 + 2]), e = c - d[i * 4 + 3];
+      sum += sp; if (sp > maxS) maxS = sp; if (c > maxC) maxC = c; if (e > maxE) maxE = e;
+      const t = Math.max(sp, d[i * 4 + 3] * FLOW.shearLen); if (t > maxT) maxT = t;
+    }
+    sum /= n;
+  }
+  st.meanSpeed = sum; st.maxSpeed = maxS; st.maxCurl = maxC; st.maxEye = maxE; st.maxStress = maxT;
+  // Calm: 1 in still water, 0 when the arena is churning. Smoothed so it builds and drains.
+  const target = 1 - Math.min(1, Math.max(0, (sum - FLOW.calmLow) / (FLOW.calmHigh - FLOW.calmLow)));
+  state.calm += (target - state.calm) * (1 - Math.exp(-DT / FLOW.calmTau));
+}
+
+// ---- enemies
+export function addEnemy(state, kind, x, y, vx = 0, vy = 0, warnTicks = 0) {
+  const T = ENEMY[kind];
+  const e = { id: state.nextId++, kind, x, y, vx, vy, r: T.r, hp: T.hp, maxHp: T.hp, warn: warnTicks,
+    immune: 0, dmgRate: 0, flash: 0, cause: '', alive: true };
+  state.enemies.push(e);
+  return e;
+}
+
+export function waveComposition(n) {
+  const list = [];
+  for (let i = 0; i < 3 + n; i++) list.push('drifter');
+  for (let i = 0; i < (n >= 2 ? Math.floor(n / 2) : 0); i++) list.push('heavy');
+  for (let i = 0; i < (n >= 3 ? Math.floor((n - 1) / 2) : 0); i++) list.push('splitter');
+  return list;
+}
+
+function spawnPoint(state) {
+  const a = state.arena, p = state.player, inset = 40;
+  let x = 0, y = 0;
+  for (let tries = 0; tries < 6; tries++) {
+    const side = Math.floor(rand(state) * 4), t = rand(state);
+    if (side === 0) { x = inset + t * (a.w - 2 * inset); y = inset; }
+    else if (side === 1) { x = a.w - inset; y = inset + t * (a.h - 2 * inset); }
+    else if (side === 2) { x = inset + t * (a.w - 2 * inset); y = a.h - inset; }
+    else { x = inset; y = inset + t * (a.h - 2 * inset); }
+    if (Math.hypot(x - p.x, y - p.y) > 320) break;
+  }
+  return [x, y];
+}
+
+// Spawn timers run faster the calmer the water: rate = 1 + calmPressure * calm (DECISIONS 17).
+export const pressureRate = (state, params) => 1 + params.calmPressure * state.calm;
+
+function updateWaves(state, params) {
+  const w = state.wave, rate = pressureRate(state, params);
+  const alive = state.enemies.length;
+  if (!w.between && w.queue.length === 0 && alive === 0) {
+    state.wavesCleared += 1;
+    state.score += GAME.waveBonus * w.n;
+    state.events.push({ type: 'waveClear', n: w.n });
+    w.between = true; w.gap = ticks(GAME.waveGap);
+  }
+  if (w.between) {
+    w.gap -= rate;
+    if (w.gap <= 0) {
+      w.n += 1; w.between = false; w.spawnTimer = 0;
+      const q = waveComposition(w.n);
+      for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rand(state) * (i + 1)); const t = q[i]; q[i] = q[j]; q[j] = t; }
+      w.queue = q;
+      state.events.push({ type: 'waveStart', n: w.n });
+    }
+    return;
+  }
+  if (w.queue.length && alive < GAME.maxAlive) {
+    w.spawnTimer -= rate;
+    if (w.spawnTimer <= 0) {
+      const kind = w.queue.shift(), [x, y] = spawnPoint(state);
+      addEnemy(state, kind, x, y, 0, 0, ticks(GAME.warn));
+      w.spawnTimer += Math.max(1, params.spawnEvery * TICK_HZ);
+    }
+  }
+}
+
+const FS = [0, 0, 0, 0];
+function damage(e, amount, cause, best) {
+  if (amount <= 0 || e.immune > 0) return;
+  e.hp -= amount;
+  if (amount > best.v) { best.v = amount; e.cause = cause; }
+}
+
+function updateEnemies(state, params, flow) {
+  const p = state.player, a = state.arena, list = state.enemies;
+  const thr = params.dmgSpeed, eye = params.eyeCurl;
+  const hunting = state.phase === 'play';
+  for (const e of list) {
+    if (e.warn > 0) { e.warn -= 1; continue; }
+    if (e.immune > 0) e.immune -= 1;
+    if (e.flash > 0) e.flash -= 1;
+    const T = ENEMY[e.kind];
+    e.tickDmg = 0; e._best = { v: 0 }; e._hp0 = e.hp;
+    sampleFlow(flow, e.x, e.y, FS);
+    const fx = FS[0], fy = FS[1], curl = Math.abs(FS[2]), strain = FS[3];
+    let sx = 0, sy = 0;
+    if (hunting) {
+      const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
+      if (d > 1e-6) { sx = dx / d * params.seek * T.seek; sy = dy / d * params.seek * T.seek; }
+    }
+    const k = 1 - Math.exp(-T.couple * DT);
+    e.vx += (fx + sx - e.vx) * k; e.vy += (fy + sy - e.vy) * k;
+    e.x += e.vx * DT; e.y += e.vy * DT;
+    // Fast or shearing water hurts; still water never does.
+    const stress = Math.max(Math.hypot(fx, fy), strain * FLOW.shearLen);
+    if (stress > thr) damage(e, T.flowK * GAME.flowDmg * (stress - thr) / thr * DT, 'flow', e._best);
+    // The eye of a strong whirl: rotation in excess of strain (a vortex core, not a shear layer).
+    const eyeness = curl - strain;
+    if (eyeness > eye) damage(e, T.eyeK * GAME.eyeDmg * (eyeness - eye) / eye * DT, 'eye', e._best);
+    // Walls: bounce; a fast impact hurts.
+    const wallHit = (vn) => { if (vn > GAME.wallDmgSpeed) damage(e, T.impactK * GAME.impactDmg * (vn - GAME.wallDmgSpeed) / GAME.wallDmgSpeed, 'wall', e._best); };
+    if (e.x < e.r) { e.x = e.r; wallHit(-e.vx); e.vx = Math.abs(e.vx) * GAME.restitution; }
+    if (e.x > a.w - e.r) { e.x = a.w - e.r; wallHit(e.vx); e.vx = -Math.abs(e.vx) * GAME.restitution; }
+    if (e.y < e.r) { e.y = e.r; wallHit(-e.vy); e.vy = Math.abs(e.vy) * GAME.restitution; }
+    if (e.y > a.h - e.r) { e.y = a.h - e.r; wallHit(e.vy); e.vy = -Math.abs(e.vy) * GAME.restitution; }
+  }
+  // Enemy-enemy collisions: separate, exchange momentum, and hurt both when the closing speed is high.
+  for (let i = 0; i < list.length; i++) {
+    const A = list[i]; if (A.warn > 0) continue;
+    for (let j = i + 1; j < list.length; j++) {
+      const B = list[j]; if (B.warn > 0) continue;
+      const dx = B.x - A.x, dy = B.y - A.y, rr = A.r + B.r, d2 = dx * dx + dy * dy;
+      if (d2 >= rr * rr || d2 < 1e-9) continue;
+      const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+      const ma = ENEMY[A.kind].mass, mb = ENEMY[B.kind].mass, inv = 1 / (ma + mb);
+      const pen = rr - d;
+      A.x -= nx * pen * mb * inv; A.y -= ny * pen * mb * inv;
+      B.x += nx * pen * ma * inv; B.y += ny * pen * ma * inv;
+      const vn = (B.vx - A.vx) * nx + (B.vy - A.vy) * ny;
+      if (vn >= 0) continue;
+      const jimp = -(1 + GAME.restitution) * vn / (1 / ma + 1 / mb);
+      A.vx -= jimp / ma * nx; A.vy -= jimp / ma * ny;
+      B.vx += jimp / mb * nx; B.vy += jimp / mb * ny;
+      const closing = -vn;
+      if (closing > GAME.crashDmgSpeed) {
+        const base = GAME.impactDmg * (closing - GAME.crashDmgSpeed) / GAME.crashDmgSpeed;
+        damage(A, ENEMY[A.kind].impactK * base * 2 * mb * inv, 'crash', A._best || (A._best = { v: 0 }));
+        damage(B, ENEMY[B.kind].impactK * base * 2 * ma * inv, 'crash', B._best || (B._best = { v: 0 }));
+      }
+    }
+  }
+  // Player contact: the only thing that hurts the player. Dashing passes through safely.
+  if (state.phase === 'play' && !state.demo) {
+    for (const e of list) {
+      if (e.warn > 0) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy);
+      if (d >= e.r + GAME.playerR) continue;
+      if (p.mode === 'dashing' || p.invuln > 0) continue;
+      p.hull -= 1; p.invuln = ticks(GAME.invuln);
+      const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
+      e.vx = nx * GAME.knockback; e.vy = ny * GAME.knockback; // gentle: contact must never cause crash damage
+      state.events.push({ type: 'hit', x: p.x, y: p.y, hull: p.hull });
+      if (p.hull <= 0) { state.phase = 'over'; state.events.push({ type: 'over', score: state.score, waves: state.wavesCleared }); }
+      break;
+    }
+  }
+  // Damage bookkeeping, deaths, splits.
+  const born = [];
+  for (const e of list) {
+    if (e.warn > 0 || e._hp0 === undefined) continue;
+    const dmg = Math.max(0, e._hp0 - e.hp);
+    e.dmgRate = e.dmgRate * 0.85 + (dmg / DT) * 0.15;
+    if (dmg > 0.015) e.flash = 8;
+    if (dmg > 0) state.events.push({ type: 'hurt', id: e.id, kind: e.kind, amount: dmg });
+    delete e._hp0; delete e._best;
+    if (e.hp > 0) continue;
+    e.alive = false;
+    const T = ENEMY[e.kind];
+    if (state.chainTimer > 0) state.chain += 1; else state.chain = 1;
+    state.chainTimer = ticks(GAME.chainWindow);
+    const pts = T.score * Math.min(state.chain, GAME.maxChain);
+    if (!state.demo) { state.score += pts; state.kills += 1; }
+    state.events.push({ type: 'kill', id: e.id, kind: e.kind, x: e.x, y: e.y, vx: e.vx, vy: e.vy, cause: e.cause || 'flow', chain: state.chain, points: pts });
+    if (e.kind === 'splitter') {
+      const sp = Math.hypot(e.vx, e.vy) || 1, px = -e.vy / sp, py = e.vx / sp;
+      for (const s of [-1, 1]) born.push([e.x + px * s * 12, e.y + py * s * 12, e.vx + px * s * 140, e.vy + py * s * 140]);
+    }
+  }
+  if (born.length || list.some((e) => !e.alive)) state.enemies = list.filter((e) => e.alive);
+  for (const b of born) { const c = addEnemy(state, 'drifter', b[0], b[1], b[2], b[3]); c.immune = ticks(GAME.splitImmune); }
+  if (state.chainTimer > 0) state.chainTimer -= 1;
+}
+
+// Test/scripting helper: put the body somewhere, at rest.
+export function placePlayer(state, x, y) {
+  const p = state.player;
+  p.x = x; p.y = y; p.vx = 0; p.vy = 0;
+}
+
+export const canDash = (state) => state.phase === 'play' && state.player.mode === 'idle' && state.player.cooldownTicks === 0;
+
+// Vortex side: the whirl spins the way you turned into the dash. sign = sign of
+// cross(velocity before the dash, dash direction). If the body was nearly still or the
+// dash is nearly straight ahead/behind (|sin| < 0.2), the sign alternates from the last dash.
+function startDash(state, input, params) {
+  const p = state.player;
+  let dx, dy;
+  if (input.dashDir) { dx = input.dashDir.x; dy = input.dashDir.y; } else { dx = p.aimX - p.x; dy = p.aimY - p.y; }
+  let len = Math.hypot(dx, dy);
+  if (len < 1e-6) { dx = p.vx; dy = p.vy; len = Math.hypot(dx, dy); }
+  if (len < 1e-6) { dx = p.dirX; dy = p.dirY; len = 1; }
+  dx /= len; dy /= len;
+  const speed = Math.hypot(p.vx, p.vy);
+  let sign = -p.sign;
+  if (speed > 40) {
+    const s = (p.vx * dy - p.vy * dx) / speed;
+    if (Math.abs(s) > 0.2) sign = s > 0 ? 1 : -1;
+  }
+  if (input.dashSign === 1 || input.dashSign === -1) sign = input.dashSign;
+  p.mode = 'dashing';
+  p.dirX = dx; p.dirY = dy; p.sign = sign;
+  p.dashTotal = Math.max(1, secondsToTicks(params.dashDuration));
+  p.dashTicks = p.dashTotal;
+  p.hue = (state.hue0 + p.dashCount * 0.6180339887) % 1;
+  p.dashCount += 1;
+  state.events.push({ type: 'dash', x: p.x, y: p.y, dx, dy });
+}
+
+function clampToArena(state) {
+  const p = state.player, a = state.arena;
+  if (p.x < BODY_R) { p.x = BODY_R; p.vx = Math.abs(p.vx); p.dirX = Math.abs(p.dirX); }
+  if (p.x > a.w - BODY_R) { p.x = a.w - BODY_R; p.vx = -Math.abs(p.vx); p.dirX = -Math.abs(p.dirX); }
+  if (p.y < BODY_R) { p.y = BODY_R; p.vy = Math.abs(p.vy); p.dirY = Math.abs(p.dirY); }
+  if (p.y > a.h - BODY_R) { p.y = a.h - BODY_R; p.vy = -Math.abs(p.vy); p.dirY = -Math.abs(p.dirY); }
+}
+
+// input: { aimX?, aimY?, dash?: boolean, dashDir?: {x,y}, dashSign?: 1|-1 }
+// flow: the coarse sampled fluid grid (see sampleFlow), or null for still water.
+export function step(state, input = {}, params = DEFAULTS, flow = null) {
+  const p = state.player;
+  state.tick += 1;
+  state.wake = [];
+  state.events = [];
+  updateFlowStats(state, flow);
+  if (!state.sandbox && state.phase === 'play') updateWaves(state, params);
+  updateEnemies(state, params, flow);
+  if (state.phase !== 'play') return state;
+  if (p.invuln > 0) p.invuln -= 1;
+  if (typeof input.aimX === 'number' && typeof input.aimY === 'number') { p.aimX = input.aimX; p.aimY = input.aimY; }
+  if (p.mode === 'idle' && p.cooldownTicks > 0) p.cooldownTicks -= 1;
+  if (input.dash && canDash(state)) startDash(state, input, params);
+
+  if (p.mode === 'dashing') {
+    const x0 = p.x, y0 = p.y;
+    p.vx = p.dirX * params.dashSpeed; p.vy = p.dirY * params.dashSpeed;
+    p.x += p.vx * DT; p.y += p.vy * DT;
+    clampToArena(state);
+    state.wake.push({
+      x0, y0, x1: p.x, y1: p.y, dx: p.dirX, dy: p.dirY,
+      speed: params.dashSpeed, sign: p.sign, hue: p.hue, ticks: p.dashTotal,
+      first: p.dashTicks === p.dashTotal,
+    });
+    p.dashTicks -= 1;
+    if (p.dashTicks <= 0) {
+      p.mode = 'idle';
+      p.cooldownTicks = secondsToTicks(params.dashCooldown);
+      p.vx *= SIM.dashCarry; p.vy *= SIM.dashCarry;
+    }
+  } else {
+    p.vx = (p.vx + (p.aimX - p.x) * params.drift * DT) * DRIFT_KEEP;
+    p.vy = (p.vy + (p.aimY - p.y) * params.drift * DT) * DRIFT_KEEP;
+    const sp = Math.hypot(p.vx, p.vy);
+    // Only cap drift-driven speed; carried dash momentum above the cap bleeds off via damping.
+    if (sp > SIM.driftMaxSpeed && sp > SIM.dashCarry * params.dashSpeed) {
+      const k = Math.max(SIM.driftMaxSpeed, SIM.dashCarry * params.dashSpeed) / sp;
+      p.vx *= k; p.vy *= k;
+    }
+    p.x += p.vx * DT; p.y += p.vy * DT;
+    clampToArena(state);
+  }
+  return state;
+}

@@ -1,0 +1,338 @@
+// GPU fluid: semi-Lagrangian advection of velocity and dye, vorticity confinement,
+// Jacobi pressure projection, slow dye fade. Grid axes match the arena (texel row 0 = arena y 0).
+// Velocity is stored in arena units per second.
+import { program, makeQuad, target, doubleTarget, clearTarget, pass } from './glutil.js';
+
+const ADVECT = `
+uniform sampler2D uVel, uSrc; uniform vec2 uArena; uniform float uDt, uKeep;
+void main(){ vec2 v = texture(uVel, vUv).xy; o = uKeep * texture(uSrc, vUv - uDt * v / uArena); }`;
+
+const SPLAT = `
+uniform sampler2D uSrc; uniform vec2 uArena, uA, uB, uCenter; uniform float uR, uSwirl, uSwirlR; uniform vec3 uVal;
+void main(){
+  vec2 p = vUv * uArena, ab = uB - uA;
+  float t = clamp(dot(p - uA, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  float d = length(p - (uA + ab * t));
+  vec3 add = uVal * exp(-d * d / (uR * uR));
+  vec2 q = p - uCenter;
+  add.xy += uSwirl * vec2(-q.y, q.x) / uSwirlR * exp(-dot(q, q) / (uSwirlR * uSwirlR));
+  vec4 s = texture(uSrc, vUv);
+  o = vec4(s.xyz + add, 1.0);
+}`;
+
+const CURL = `
+uniform sampler2D uVel; uniform vec2 uT;
+void main(){
+  float L = texture(uVel, vUv - vec2(uT.x, 0)).y, R = texture(uVel, vUv + vec2(uT.x, 0)).y;
+  float B = texture(uVel, vUv - vec2(0, uT.y)).x, T = texture(uVel, vUv + vec2(0, uT.y)).x;
+  o = vec4(0.5 * ((R - L) - (T - B)), 0, 0, 1);
+}`;
+
+const VORTICITY = `
+uniform sampler2D uVel, uCurl; uniform vec2 uT; uniform float uC, uDt, uCell;
+void main(){
+  float L = texture(uCurl, vUv - vec2(uT.x, 0)).x, R = texture(uCurl, vUv + vec2(uT.x, 0)).x;
+  float B = texture(uCurl, vUv - vec2(0, uT.y)).x, T = texture(uCurl, vUv + vec2(0, uT.y)).x;
+  float C = texture(uCurl, vUv).x;
+  vec2 f = 0.5 * vec2(abs(T) - abs(B), abs(R) - abs(L));
+  // Confinement only sharpens real whirls (|w| above ~2/s); weaker swirl is left to dissipate,
+  // otherwise confinement feeds on numerical noise and the field never settles.
+  float gate = smoothstep(2.0, 6.0, abs(C) / uCell);
+  f = f / (length(f) + 1e-4) * uC * C * gate * vec2(1, -1);
+  vec2 v = texture(uVel, vUv).xy + f * uDt;
+  o = vec4(clamp(v, -8000.0, 8000.0), 0, 1);
+}`;
+
+const DIVERGENCE = `
+uniform sampler2D uVel; uniform vec2 uT;
+void main(){
+  vec2 C = texture(uVel, vUv).xy;
+  float L = texture(uVel, vUv - vec2(uT.x, 0)).x, R = texture(uVel, vUv + vec2(uT.x, 0)).x;
+  float B = texture(uVel, vUv - vec2(0, uT.y)).y, T = texture(uVel, vUv + vec2(0, uT.y)).y;
+  if (vUv.x - uT.x < 0.0) L = -C.x;  if (vUv.x + uT.x > 1.0) R = -C.x;
+  if (vUv.y - uT.y < 0.0) B = -C.y;  if (vUv.y + uT.y > 1.0) T = -C.y;
+  o = vec4(0.5 * (R - L + T - B), 0, 0, 1);
+}`;
+
+const PRESSURE = `
+uniform sampler2D uP, uDiv; uniform vec2 uT;
+void main(){
+  float L = texture(uP, vUv - vec2(uT.x, 0)).x, R = texture(uP, vUv + vec2(uT.x, 0)).x;
+  float B = texture(uP, vUv - vec2(0, uT.y)).x, T = texture(uP, vUv + vec2(0, uT.y)).x;
+  o = vec4(0.25 * (L + R + B + T - texture(uDiv, vUv).x), 0, 0, 1);
+}`;
+
+const GRADIENT = `
+uniform sampler2D uP, uVel; uniform vec2 uT;
+void main(){
+  float L = texture(uP, vUv - vec2(uT.x, 0)).x, R = texture(uP, vUv + vec2(uT.x, 0)).x;
+  float B = texture(uP, vUv - vec2(0, uT.y)).x, T = texture(uP, vUv + vec2(0, uT.y)).x;
+  vec2 v = texture(uVel, vUv).xy - 0.5 * vec2(R - L, T - B);
+  o = vec4(v, 0, 1);
+}`;
+
+const SCALE = `
+uniform sampler2D uSrc; uniform float uK;
+void main(){ o = uK * texture(uSrc, vUv); }`;
+
+// Stats: each output texel covers a uBlock x uBlock patch; x = sum |curl| (raw), y = max |v|.
+const STATS = `
+uniform sampler2D uVel; uniform int uBlock; uniform ivec2 uRes;
+float vx(ivec2 c){ return texelFetch(uVel, clamp(c, ivec2(0), uRes - 1), 0).x; }
+float vy(ivec2 c){ return texelFetch(uVel, clamp(c, ivec2(0), uRes - 1), 0).y; }
+void main(){
+  ivec2 o0 = ivec2(gl_FragCoord.xy) * uBlock;
+  float s = 0.0, m = 0.0;
+  for (int j = 0; j < uBlock; j++) for (int i = 0; i < uBlock; i++) {
+    ivec2 c = o0 + ivec2(i, j);
+    m = max(m, length(texelFetch(uVel, c, 0).xy));
+    s += abs(0.5 * ((vy(c + ivec2(1, 0)) - vy(c - ivec2(1, 0))) - (vx(c + ivec2(0, 1)) - vx(c - ivec2(0, 1)))));
+  }
+  o = vec4(s, m, 0, 1);
+}`;
+
+// MacCormack correction for dye: forward + half the round-trip error, clamped to the source
+// neighbourhood so it cannot ring. Keeps filaments sharp instead of blurring into puffs.
+const MACCORMACK = `
+uniform sampler2D uVel, uSrc, uFwd, uBack; uniform vec2 uArena, uTexel; uniform float uDt, uKeep;
+void main(){
+  vec2 v = texture(uVel, vUv).xy;
+  vec2 p = vUv - uDt * v / uArena;
+  vec4 r = texture(uFwd, vUv) + 0.3 * (texture(uSrc, vUv) - texture(uBack, vUv)); // damped correction (full 0.5 stair-steps in fast flow)
+  vec2 c = (floor(p / uTexel - 0.5) + 0.5) * uTexel;
+  vec4 a = texture(uSrc, c), b = texture(uSrc, c + vec2(uTexel.x, 0.0));
+  vec4 e = texture(uSrc, c + vec2(0.0, uTexel.y)), d = texture(uSrc, c + uTexel);
+  r = clamp(r, min(min(a, b), min(e, d)), max(max(a, b), max(e, d)));
+  o = uKeep * max(r, vec4(0.0));
+}`;
+
+// Coarse gameplay flow: each texel averages a 4x4 block of the velocity grid.
+// Output (vx, vy, curl 1/s, strain magnitude 1/s).
+const FLOWSAMPLE = `
+uniform sampler2D uVel; uniform ivec2 uRes; uniform float uInvCell;
+vec2 V(ivec2 c){ return texelFetch(uVel, clamp(c, ivec2(0), uRes - 1), 0).xy; }
+void main(){
+  ivec2 o0 = ivec2(gl_FragCoord.xy) * 4;
+  vec2 sv = vec2(0.0); float sc = 0.0, ss = 0.0;
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    ivec2 c = o0 + ivec2(i, j);
+    sv += V(c);
+    vec2 dx = 0.5 * (V(c + ivec2(1, 0)) - V(c - ivec2(1, 0)));
+    vec2 dy = 0.5 * (V(c + ivec2(0, 1)) - V(c - ivec2(0, 1)));
+    sc += dx.y - dy.x;
+    ss += length(vec2(dx.x - dy.y, dy.x + dx.y));
+  }
+  o = vec4(sv / 16.0, sc / 16.0 * uInvCell, ss / 16.0 * uInvCell);
+}`;
+
+// Kill burst: a bright core and a petalled ring of dye that the flow then smears.
+const BURST = `
+uniform sampler2D uSrc; uniform vec2 uArena, uC; uniform float uR, uSeed; uniform vec3 uCol;
+void main(){
+  vec2 p = vUv * uArena - uC; float d = length(p), a = atan(p.y, p.x);
+  float petals = 0.5 + 0.5 * cos(a * 7.0 + uSeed);
+  float ring = exp(-pow((d - uR) / (uR * 0.22), 2.0)) * (0.25 + 0.75 * petals * petals);
+  float core = exp(-d * d / (uR * uR * 0.12));
+  o = vec4(texture(uSrc, vUv).rgb + uCol * (ring * 0.9 + core * 1.6), 1.0);
+}`;
+
+// Up to 16 small dye dots in one pass (enemies bleeding colour while they take damage).
+const DOTS = `
+uniform sampler2D uSrc; uniform vec2 uArena; uniform int uN; uniform vec4 uDot[16]; uniform vec3 uDotCol[16];
+void main(){
+  vec2 p = vUv * uArena; vec3 add = vec3(0.0);
+  for (int i = 0; i < 16; i++) { if (i >= uN) break; vec2 q = p - uDot[i].xy; add += uDotCol[i] * uDot[i].w * exp(-dot(q, q) / (uDot[i].z * uDot[i].z)); }
+  o = vec4(texture(uSrc, vUv).rgb + add, 1.0);
+}`;
+
+const SAMPLE = `
+uniform sampler2D uSrc; uniform vec2 uSize;
+void main(){ o = texture(uSrc, gl_FragCoord.xy / uSize); }`;
+
+function hsv(h, s, v) {
+  const f = (n) => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return [f(5), f(3), f(1)];
+}
+
+export function createFluid(gl, SIM, arena, FLOW) {
+  const quad = makeQuad(gl);
+  const P = {
+    advect: program(gl, ADVECT), splat: program(gl, SPLAT), curl: program(gl, CURL),
+    vort: program(gl, VORTICITY), div: program(gl, DIVERGENCE), pres: program(gl, PRESSURE),
+    grad: program(gl, GRADIENT), scale: program(gl, SCALE), stats: program(gl, STATS), sample: program(gl, SAMPLE),
+    mac: program(gl, MACCORMACK), flow: program(gl, FLOWSAMPLE), burst: program(gl, BURST), dots: program(gl, DOTS),
+  };
+  const { gridW: W, gridH: H, dyeW, dyeH } = SIM;
+  const vel = doubleTarget(gl, W, H);
+  const dye = doubleTarget(gl, dyeW, dyeH);
+  const pres = doubleTarget(gl, W, H, gl.RGBA16F, gl.HALF_FLOAT, gl.NEAREST);
+  const curl = target(gl, W, H, gl.RGBA16F, gl.HALF_FLOAT, gl.NEAREST);
+  const div = target(gl, W, H, gl.RGBA16F, gl.HALF_FLOAT, gl.NEAREST);
+  const BLOCK = 8;
+  const stats = target(gl, W / BLOCK, H / BLOCK, gl.RGBA32F, gl.FLOAT, gl.NEAREST);
+  const hashT = target(gl, 64, 36, gl.RGBA32F, gl.FLOAT, gl.NEAREST);
+  const tmpA = target(gl, dyeW, dyeH), tmpB = target(gl, dyeW, dyeH);
+  // Gameplay flow readback: render the coarse grid, read it into a PBO with a fence, and
+  // consume it on the next tick (fixed one-tick latency, so the data the engine sees does not
+  // depend on timing). getBufferSubData only blocks if the GPU has not finished.
+  const FW = FLOW.w, FH = FLOW.h;
+  if (W !== FW * 4 || H !== FH * 4) throw new Error('flow grid must be velocity grid / 4');
+  const flowT = target(gl, FW, FH, gl.RGBA32F, gl.FLOAT, gl.NEAREST);
+  const pbo = gl.createBuffer();
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
+  gl.bufferData(gl.PIXEL_PACK_BUFFER, FW * FH * 16, gl.STREAM_READ);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+  const flow = { w: FW, h: FH, data: new Float32Array(FW * FH * 4) };
+  let pending = false, fence = null, discard = false;
+  const rb = { reads: 0, readyWithoutWait: 0, requestMs: 0, takeMs: 0, maxTakeMs: 0 };
+  const T = [1 / W, 1 / H];
+  const cell = arena.w / W;
+
+  function reset() {
+    for (const t of [vel.read, vel.write, dye.read, dye.write, pres.read, pres.write, curl, div, tmpA, tmpB]) clearTarget(gl, t);
+    // A read still in flight is consumed and discarded on the next take (zero flow after reset).
+    discard = pending; flow.data.fill(0);
+  }
+
+  function requestFlow() {
+    const t0 = performance.now();
+    gl.bindVertexArray(quad);
+    pass(gl, P.flow, flowT, { uVel: vel.read.tex }, (u) => { gl.uniform2i(u.uRes, W, H); gl.uniform1f(u.uInvCell, 1 / cell); });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, flowT.fbo);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
+    gl.readPixels(0, 0, FW, FH, gl.RGBA, gl.FLOAT, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    pending = true;
+    rb.requestMs += performance.now() - t0;
+  }
+
+  // Returns the flow grid requested last tick (zero flow right after a reset).
+  function takeFlow() {
+    if (!pending) return flow;
+    const t0 = performance.now();
+    if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) rb.readyWithoutWait++;
+    gl.deleteSync(fence); fence = null;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, flow.data);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    pending = false;
+    if (discard) { discard = false; flow.data.fill(0); }
+    const ms = performance.now() - t0;
+    rb.reads++; rb.takeMs += ms; rb.maxTakeMs = Math.max(rb.maxTakeMs, ms);
+    return flow;
+  }
+  function readbackStats() {
+    const n = Math.max(1, rb.reads);
+    return { reads: rb.reads, meanRequestMs: rb.requestMs / n, meanTakeMs: rb.takeMs / n, maxTakeMs: rb.maxTakeMs,
+      meanTotalMs: (rb.requestMs + rb.takeMs) / n, readyWithoutWait: rb.readyWithoutWait, bytesPerRead: FW * FH * 16 };
+  }
+  function resetReadbackStats() { Object.assign(rb, { reads: 0, readyWithoutWait: 0, requestMs: 0, takeMs: 0, maxTakeMs: 0 }); }
+  reset();
+
+  function splat(d, a, b, r, val, center = [0, 0], swirl = 0, swirlR = 1) {
+    pass(gl, P.splat, d.write, { uSrc: d.read.tex }, (u) => {
+      gl.uniform2f(u.uArena, arena.w, arena.h);
+      gl.uniform2f(u.uA, a[0], a[1]); gl.uniform2f(u.uB, b[0], b[1]);
+      gl.uniform1f(u.uR, r); gl.uniform3f(u.uVal, val[0], val[1], val[2]);
+      gl.uniform2f(u.uCenter, center[0], center[1]); gl.uniform1f(u.uSwirl, swirl); gl.uniform1f(u.uSwirlR, swirlR);
+    });
+    d.swap();
+  }
+
+  // One fixed step. wake: engine wake segments; params: tuning values.
+  // fx: { bursts: [{x, y, r, col, seed}], dots: [{x, y, r, a, col}] } dye-only additions.
+  function step(dt, wake, params, fx = null) {
+    gl.bindVertexArray(quad);
+    gl.disable(gl.BLEND);
+    for (const w of wake) {
+      const a = [w.x0, w.y0], b = [w.x1, w.y1];
+      const k = w.speed * params.wake;
+      splat(vel, a, b, SIM.wakeRadius, [w.dx * k, w.dy * k, 0], b, w.sign * params.vortex / w.ticks, SIM.vortexRadius);
+      const c = hsv(w.hue, 0.85, 1).map((x) => x * params.dye);
+      splat(dye, a, b, SIM.dyeRadius, c);
+    }
+    if (fx) {
+      for (const k of fx.bursts) {
+        pass(gl, P.burst, dye.write, { uSrc: dye.read.tex }, (u) => {
+          gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform2f(u.uC, k.x, k.y); gl.uniform1f(u.uR, k.r);
+          gl.uniform1f(u.uSeed, k.seed); gl.uniform3f(u.uCol, k.col[0], k.col[1], k.col[2]);
+        });
+        dye.swap();
+      }
+      if (fx.dots.length) {
+        const n = Math.min(16, fx.dots.length), D = new Float32Array(64), C = new Float32Array(48);
+        for (let i = 0; i < n; i++) { const d = fx.dots[i]; D.set([d.x, d.y, d.r, d.a], i * 4); C.set(d.col, i * 3); }
+        pass(gl, P.dots, dye.write, { uSrc: dye.read.tex }, (u) => {
+          gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1i(u.uN, n);
+          gl.uniform4fv(u['uDot[0]'], D); gl.uniform3fv(u['uDotCol[0]'], C);
+        });
+        dye.swap();
+      }
+    }
+    pass(gl, P.curl, curl, { uVel: vel.read.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
+    pass(gl, P.vort, vel.write, { uVel: vel.read.tex, uCurl: curl.tex }, (u) => {
+      gl.uniform2f(u.uT, T[0], T[1]); gl.uniform1f(u.uC, params.curl); gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uCell, cell);
+    });
+    vel.swap();
+    pass(gl, P.div, div, { uVel: vel.read.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
+    pass(gl, P.scale, pres.write, { uSrc: pres.read.tex }, (u) => gl.uniform1f(u.uK, 0.8));
+    pres.swap();
+    for (let i = 0; i < SIM.pressureIters; i++) {
+      pass(gl, P.pres, pres.write, { uP: pres.read.tex, uDiv: div.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
+      pres.swap();
+    }
+    pass(gl, P.grad, vel.write, { uP: pres.read.tex, uVel: vel.read.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
+    vel.swap();
+    const adv = (d, keep) => {
+      pass(gl, P.advect, d.write, { uVel: vel.read.tex, uSrc: d.read.tex }, (u) => {
+        gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uKeep, keep);
+      });
+      d.swap();
+    };
+    adv(vel, Math.exp(-SIM.velDecayPerSec * dt));
+    // dye: MacCormack (forward, backward, corrected) for sharp filaments
+    const advTo = (src, dst, sdt) => pass(gl, P.advect, dst, { uVel: vel.read.tex, uSrc: src.tex }, (u) => {
+      gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1f(u.uDt, sdt); gl.uniform1f(u.uKeep, 1);
+    });
+    advTo(dye.read, tmpA, dt);
+    advTo(tmpA, tmpB, -dt);
+    pass(gl, P.mac, dye.write, { uVel: vel.read.tex, uSrc: dye.read.tex, uFwd: tmpA.tex, uBack: tmpB.tex }, (u) => {
+      gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform2f(u.uTexel, 1 / dyeW, 1 / dyeH);
+      gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uKeep, Math.pow(0.5, dt / params.dyeHalfLife));
+    });
+    dye.swap();
+  }
+
+  function readStats() {
+    gl.bindVertexArray(quad);
+    pass(gl, P.stats, stats, { uVel: vel.read.tex }, (u) => { gl.uniform1i(u.uBlock, BLOCK); gl.uniform2i(u.uRes, W, H); });
+    const buf = new Float32Array(stats.w * stats.h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, stats.fbo);
+    gl.readPixels(0, 0, stats.w, stats.h, gl.RGBA, gl.FLOAT, buf);
+    let s = 0, m = 0;
+    for (let i = 0; i < buf.length; i += 4) { s += buf[i]; m = Math.max(m, buf[i + 1]); }
+    // raw curl is a velocity difference across one cell; divide by cell size for 1/s
+    return { totalAbsVorticity: s / cell, maxVelocity: m };
+  }
+
+  function dyeHash() {
+    gl.bindVertexArray(quad);
+    pass(gl, P.sample, hashT, { uSrc: dye.read.tex }, (u) => gl.uniform2f(u.uSize, hashT.w, hashT.h));
+    const buf = new Float32Array(hashT.w * hashT.h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, hashT.fbo);
+    gl.readPixels(0, 0, hashT.w, hashT.h, gl.RGBA, gl.FLOAT, buf);
+    let h = 0x811c9dc5, total = 0;
+    for (let i = 0; i < buf.length; i++) {
+      if (i % 4 === 3) continue;
+      const q = Math.round(buf[i] * 1024) | 0;
+      total += buf[i];
+      h ^= q & 0xff; h = Math.imul(h, 0x01000193);
+      h ^= (q >>> 8) & 0xff; h = Math.imul(h, 0x01000193);
+    }
+    return { hash: (h >>> 0).toString(16).padStart(8, '0'), total };
+  }
+
+  return { step, reset, readStats, dyeHash, dye, quad, requestFlow, takeFlow, readbackStats, resetReadbackStats };
+}

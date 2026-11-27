@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game</title>
+<style>
+  html,body{margin:0;height:100%;background:#050a14;color:#d8ecff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;pointer-events:none}
+  .screen[hidden]{display:none}
+  #ui{background:radial-gradient(ellipse at center,rgba(2,6,14,.55) 0%,rgba(2,6,14,0) 60%)}
+  h1{font-size:clamp(2.6rem,7vw,6rem);font-weight:200;margin:0;letter-spacing:.42em;padding-left:.42em;text-transform:uppercase;text-shadow:0 0 30px rgba(120,200,255,.45)}
+  .tag{font-size:clamp(1rem,1.6vw,1.35rem);margin:.6em 0 2.2em;opacity:.85;letter-spacing:.04em}
+  .tag b{font-weight:600;color:#9fe6ff}
+  #prompt{font-size:1rem;letter-spacing:.2em;text-transform:uppercase;animation:pulse 2.4s ease-in-out infinite}
+  #prompt small,.keys{display:block;letter-spacing:.02em;text-transform:none;opacity:.6;margin-top:1.1em;font-size:.85rem;animation:none}
+  @keyframes pulse{50%{opacity:.45}}
+  #msg{max-width:30em;color:#f9a}
+  #hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums}
+  #hull{position:fixed;top:18px;left:20px;display:flex;gap:7px}
+  #hull i{width:11px;height:11px;border-radius:50%;background:#eaf6ff;box-shadow:0 0 8px rgba(160,220,255,.8);transition:all .25s}
+  #hull i.lost{background:transparent;box-shadow:none;border:1px solid rgba(255,120,110,.6);width:9px;height:9px}
+  #hudR{position:fixed;top:14px;right:20px;text-align:right;font-size:13px;letter-spacing:.18em;opacity:.8;text-transform:uppercase}
+  #score{display:block;font-size:22px;letter-spacing:.06em;opacity:1;margin-top:2px}
+  #chain{display:block;font-size:12px;color:#ffd27a;height:14px}
+  #banner{position:fixed;top:13%;left:0;right:0;text-align:center;font-size:15px;letter-spacing:.5em;text-transform:uppercase;opacity:0;transition:opacity .6s;text-shadow:0 0 18px rgba(120,200,255,.6)}
+  #banner.show{opacity:.85}
+  #over{background:rgba(2,5,12,.5)}
+  #over h2{font-weight:200;letter-spacing:.35em;text-transform:uppercase;font-size:2rem;margin:0 0 .8em}
+  #oScore{font-size:4rem;font-weight:200;font-variant-numeric:tabular-nums}
+  #oStats{opacity:.8;margin:.6em 0 2em;letter-spacing:.08em}
+  #oStats .best{color:#ffd27a}
+  #mute{position:fixed;bottom:12px;right:14px;background:none;border:0;color:#d8ecff;opacity:.4;font:12px system-ui,sans-serif;letter-spacing:.1em;cursor:pointer;z-index:3}
+  #mute:hover{opacity:.8}
+  #panel{position:fixed;top:92px;right:12px;width:270px;max-width:calc(100vw - 24px);max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;padding:10px 12px;background:rgba(6,14,28,.85);border:1px solid rgba(140,200,255,.25);border-radius:8px;font-size:12px;z-index:2}
+  #panel .ph{font-weight:600;margin-bottom:6px;opacity:.8}
+  #panel label{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:4px 0}
+  #panel input{grid-column:1/3;width:100%;margin:2px 0 0}
+  #panel output{font-variant-numeric:tabular-nums;color:#9df}
+  #panel button{margin-top:8px;width:100%;padding:5px;background:#123;color:#cfe;border:1px solid #357;border-radius:5px;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="hull"></div>
+  <div id="hudR"><span id="wave"></span><span id="score"></span><span id="chain"></span></div>
+  <div id="banner"></div>
+</div>
+<div id="ui" class="screen">
+  <h1 id="title"></h1>
+  <p class="tag">You have no weapon. <b>Your wake is the weapon.</b><br>Still water keeps them safe. Keep it moving.</p>
+  <p id="prompt">Click or press Enter to dive<small>Aim with the pointer, click or Space to dash. Sling them into walls, into each other, or into the eye of a whirl.<br>Gamepad: left stick aims, A or right trigger dashes. T tuning, M sound.</small></p>
+  <p id="msg"></p>
+</div>
+<div id="over" class="screen" hidden>
+  <h2>Hull breached</h2>
+  <div id="oScore">0</div>
+  <div id="oStats"></div>
+  <p id="again" class="keys">Click, Enter or A to dive again</p>
+</div>
+<button id="mute" type="button">sound on (M)</button>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
