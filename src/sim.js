@@ -1,11 +1,28 @@
 // GPU fluid: semi-Lagrangian advection of velocity and dye, vorticity confinement,
 // Jacobi pressure projection, slow dye fade. Grid axes match the arena (texel row 0 = arena y 0).
 // Velocity is stored in arena units per second.
-import { program, makeQuad, target, doubleTarget, clearTarget, pass } from './glutil.js';
+// Milestone 3: solid rocks. A mask (1 = solid) at velocity-grid resolution is rasterized from the
+// engine's rock circles; velocity is zero inside (no-slip), divergence sees zero velocity in solid
+// neighbours, pressure and its gradient use Neumann boundaries (solid neighbour = centre value),
+// and the gameplay flow readback ignores solid cells. Quality levels can change the dye grid,
+// pressure iterations and velocity grid at run time; the readback grid stays FLOW.w x FLOW.h.
+import { program, makeQuad, target, doubleTarget, clearTarget, pass, freeTarget } from './glutil.js';
 
 const ADVECT = `
-uniform sampler2D uVel, uSrc; uniform vec2 uArena; uniform float uDt, uKeep;
-void main(){ vec2 v = texture(uVel, vUv).xy; o = uKeep * texture(uSrc, vUv - uDt * v / uArena); }`;
+uniform sampler2D uVel, uSrc, uMask; uniform vec2 uArena; uniform float uDt, uKeep, uMaskOn;
+void main(){
+  if (uMaskOn > 0.5 && texture(uMask, vUv).x > 0.5) { o = vec4(0.0); return; }
+  vec2 v = texture(uVel, vUv).xy; o = uKeep * texture(uSrc, vUv - uDt * v / uArena);
+}`;
+
+// Solid mask from up to 8 rock circles (arena units), sampled at texel centres.
+const MASK = `
+uniform vec2 uArena; uniform int uN; uniform vec3 uRock[8];
+void main(){
+  vec2 p = vUv * uArena; float s = 0.0;
+  for (int i = 0; i < 8; i++) { if (i >= uN) break; if (length(p - uRock[i].xy) < uRock[i].z) s = 1.0; }
+  o = vec4(s, 0, 0, 1);
+}`;
 
 const SPLAT = `
 uniform sampler2D uSrc; uniform vec2 uArena, uA, uB, uCenter; uniform float uR, uSwirl, uSwirlR; uniform vec3 uVal;
@@ -29,8 +46,9 @@ void main(){
 }`;
 
 const VORTICITY = `
-uniform sampler2D uVel, uCurl; uniform vec2 uT; uniform float uC, uDt, uCell;
+uniform sampler2D uVel, uCurl, uMask; uniform vec2 uT; uniform float uC, uDt, uCell;
 void main(){
+  if (texture(uMask, vUv).x > 0.5) { o = vec4(0, 0, 0, 1); return; }
   float L = texture(uCurl, vUv - vec2(uT.x, 0)).x, R = texture(uCurl, vUv + vec2(uT.x, 0)).x;
   float B = texture(uCurl, vUv - vec2(0, uT.y)).x, T = texture(uCurl, vUv + vec2(0, uT.y)).x;
   float C = texture(uCurl, vUv).x;
@@ -44,29 +62,40 @@ void main(){
 }`;
 
 const DIVERGENCE = `
-uniform sampler2D uVel; uniform vec2 uT;
+uniform sampler2D uVel, uMask; uniform vec2 uT;
+float M(vec2 uv){ return texture(uMask, uv).x; }
 void main(){
+  if (M(vUv) > 0.5) { o = vec4(0, 0, 0, 1); return; }
   vec2 C = texture(uVel, vUv).xy;
   float L = texture(uVel, vUv - vec2(uT.x, 0)).x, R = texture(uVel, vUv + vec2(uT.x, 0)).x;
   float B = texture(uVel, vUv - vec2(0, uT.y)).y, T = texture(uVel, vUv + vec2(0, uT.y)).y;
   if (vUv.x - uT.x < 0.0) L = -C.x;  if (vUv.x + uT.x > 1.0) R = -C.x;
   if (vUv.y - uT.y < 0.0) B = -C.y;  if (vUv.y + uT.y > 1.0) T = -C.y;
+  if (M(vUv - vec2(uT.x, 0)) > 0.5) L = 0.0;  if (M(vUv + vec2(uT.x, 0)) > 0.5) R = 0.0; // rocks: no flow through
+  if (M(vUv - vec2(0, uT.y)) > 0.5) B = 0.0;  if (M(vUv + vec2(0, uT.y)) > 0.5) T = 0.0;
   o = vec4(0.5 * (R - L + T - B), 0, 0, 1);
 }`;
 
 const PRESSURE = `
-uniform sampler2D uP, uDiv; uniform vec2 uT;
+uniform sampler2D uP, uDiv, uMask; uniform vec2 uT;
 void main(){
+  float C = texture(uP, vUv).x;
   float L = texture(uP, vUv - vec2(uT.x, 0)).x, R = texture(uP, vUv + vec2(uT.x, 0)).x;
   float B = texture(uP, vUv - vec2(0, uT.y)).x, T = texture(uP, vUv + vec2(0, uT.y)).x;
+  if (texture(uMask, vUv - vec2(uT.x, 0)).x > 0.5) L = C;  if (texture(uMask, vUv + vec2(uT.x, 0)).x > 0.5) R = C;
+  if (texture(uMask, vUv - vec2(0, uT.y)).x > 0.5) B = C;  if (texture(uMask, vUv + vec2(0, uT.y)).x > 0.5) T = C;
   o = vec4(0.25 * (L + R + B + T - texture(uDiv, vUv).x), 0, 0, 1);
 }`;
 
 const GRADIENT = `
-uniform sampler2D uP, uVel; uniform vec2 uT;
+uniform sampler2D uP, uVel, uMask; uniform vec2 uT;
 void main(){
+  if (texture(uMask, vUv).x > 0.5) { o = vec4(0, 0, 0, 1); return; }
+  float C = texture(uP, vUv).x;
   float L = texture(uP, vUv - vec2(uT.x, 0)).x, R = texture(uP, vUv + vec2(uT.x, 0)).x;
   float B = texture(uP, vUv - vec2(0, uT.y)).x, T = texture(uP, vUv + vec2(0, uT.y)).x;
+  if (texture(uMask, vUv - vec2(uT.x, 0)).x > 0.5) L = C;  if (texture(uMask, vUv + vec2(uT.x, 0)).x > 0.5) R = C;
+  if (texture(uMask, vUv - vec2(0, uT.y)).x > 0.5) B = C;  if (texture(uMask, vUv + vec2(0, uT.y)).x > 0.5) T = C;
   vec2 v = texture(uVel, vUv).xy - 0.5 * vec2(R - L, T - B);
   o = vec4(v, 0, 1);
 }`;
@@ -85,6 +114,7 @@ void main(){
   float s = 0.0, m = 0.0;
   for (int j = 0; j < uBlock; j++) for (int i = 0; i < uBlock; i++) {
     ivec2 c = o0 + ivec2(i, j);
+    if (c.x >= uRes.x || c.y >= uRes.y) continue;
     m = max(m, length(texelFetch(uVel, c, 0).xy));
     s += abs(0.5 * ((vy(c + ivec2(1, 0)) - vy(c - ivec2(1, 0))) - (vx(c + ivec2(0, 1)) - vx(c - ivec2(0, 1)))));
   }
@@ -106,23 +136,31 @@ void main(){
   o = uKeep * max(r, vec4(0.0));
 }`;
 
-// Coarse gameplay flow: each texel averages a 4x4 block of the velocity grid.
-// Output (vx, vy, curl 1/s, strain magnitude 1/s).
+// Coarse gameplay flow: each texel averages a uBlock x uBlock block of the velocity grid
+// (4 at full grid, 3 or 2 at lower quality levels, so the output is always FLOW.w x FLOW.h).
+// Solid (rock) cells are left out; a solid neighbour counts as the centre value (one-sided
+// derivative), so the rock wall itself does not read as shear. Output (vx, vy, curl 1/s, strain 1/s).
 const FLOWSAMPLE = `
-uniform sampler2D uVel; uniform ivec2 uRes; uniform float uInvCell;
+uniform sampler2D uVel, uMask; uniform ivec2 uRes; uniform float uInvCell; uniform int uBlock;
 vec2 V(ivec2 c){ return texelFetch(uVel, clamp(c, ivec2(0), uRes - 1), 0).xy; }
+bool S(ivec2 c){ return texelFetch(uMask, clamp(c, ivec2(0), uRes - 1), 0).x > 0.5; }
+vec2 N(ivec2 c, vec2 fallback){ return S(c) ? fallback : V(c); }
 void main(){
-  ivec2 o0 = ivec2(gl_FragCoord.xy) * 4;
+  ivec2 o0 = ivec2(gl_FragCoord.xy) * uBlock;
   vec2 sv = vec2(0.0); float sc = 0.0, ss = 0.0;
   for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    if (i >= uBlock || j >= uBlock) continue;
     ivec2 c = o0 + ivec2(i, j);
-    sv += V(c);
-    vec2 dx = 0.5 * (V(c + ivec2(1, 0)) - V(c - ivec2(1, 0)));
-    vec2 dy = 0.5 * (V(c + ivec2(0, 1)) - V(c - ivec2(0, 1)));
+    if (S(c)) continue;
+    vec2 v = V(c);
+    sv += v;
+    vec2 dx = 0.5 * (N(c + ivec2(1, 0), v) - N(c - ivec2(1, 0), v));
+    vec2 dy = 0.5 * (N(c + ivec2(0, 1), v) - N(c - ivec2(0, 1), v));
     sc += dx.y - dy.x;
     ss += length(vec2(dx.x - dy.y, dy.x + dx.y));
   }
-  o = vec4(sv / 16.0, sc / 16.0 * uInvCell, ss / 16.0 * uInvCell);
+  float k = 1.0 / float(uBlock * uBlock); // solid cells count as still water in the average
+  o = vec4(sv * k, sc * k * uInvCell, ss * k * uInvCell);
 }`;
 
 // Kill burst: a bright core and a petalled ring of dye that the flow then smears.
@@ -161,23 +199,66 @@ export function createFluid(gl, SIM, arena, FLOW) {
     vort: program(gl, VORTICITY), div: program(gl, DIVERGENCE), pres: program(gl, PRESSURE),
     grad: program(gl, GRADIENT), scale: program(gl, SCALE), stats: program(gl, STATS), sample: program(gl, SAMPLE),
     mac: program(gl, MACCORMACK), flow: program(gl, FLOWSAMPLE), burst: program(gl, BURST), dots: program(gl, DOTS),
+    mask: program(gl, MASK),
   };
-  const { gridW: W, gridH: H, dyeW, dyeH } = SIM;
-  const vel = doubleTarget(gl, W, H);
-  const dye = doubleTarget(gl, dyeW, dyeH);
-  const pres = doubleTarget(gl, W, H, gl.RGBA16F, gl.HALF_FLOAT, gl.NEAREST);
-  const curl = target(gl, W, H, gl.RGBA16F, gl.HALF_FLOAT, gl.NEAREST);
-  const div = target(gl, W, H, gl.RGBA16F, gl.HALF_FLOAT, gl.NEAREST);
+  // Current resolution (the quality scaler may change it; see setQuality).
+  const cfg = { W: SIM.gridW, H: SIM.gridH, dyeW: SIM.dyeW, dyeH: SIM.dyeH, iters: SIM.pressureIters };
+  const FW = FLOW.w, FH = FLOW.h;
   const BLOCK = 8;
-  const stats = target(gl, W / BLOCK, H / BLOCK, gl.RGBA32F, gl.FLOAT, gl.NEAREST);
+  let vel, dye, pres, curl, div, mask, stats, tmpA, tmpB, T, cell, flowBlock;
   const hashT = target(gl, 64, 36, gl.RGBA32F, gl.FLOAT, gl.NEAREST);
-  const tmpA = target(gl, dyeW, dyeH), tmpB = target(gl, dyeW, dyeH);
+  const flowT = target(gl, FW, FH, gl.RGBA32F, gl.FLOAT, gl.NEAREST);
+  const H16 = [gl.RGBA16F, gl.HALF_FLOAT, gl.NEAREST];
+  // (Re)allocate the velocity-grid targets; old contents are resampled so a quality step does not pop.
+  const resample = (src, dst) => { pass(gl, P.sample, dst, { uSrc: src.tex }, (u) => gl.uniform2f(u.uSize, dst.w, dst.h)); };
+  function allocGrid(W, H) {
+    if (W % FW || H % FH || W / FW !== H / FH || W / FW > 4) throw new Error('velocity grid must be FLOW grid x 2, 3 or 4');
+    gl.bindVertexArray(quad); gl.disable(gl.BLEND);
+    const nv = doubleTarget(gl, W, H);
+    if (vel) { resample(vel.read, nv.read); for (const t of [vel.read, vel.write, pres.read, pres.write, curl, div, mask, stats]) freeTarget(gl, t); }
+    else { clearTarget(gl, nv.read); }
+    clearTarget(gl, nv.write);
+    vel = nv;
+    pres = doubleTarget(gl, W, H, ...H16); clearTarget(gl, pres.read); clearTarget(gl, pres.write);
+    curl = target(gl, W, H, ...H16); div = target(gl, W, H, ...H16);
+    mask = target(gl, W, H, ...H16);
+    stats = target(gl, Math.ceil(W / BLOCK), Math.ceil(H / BLOCK), gl.RGBA32F, gl.FLOAT, gl.NEAREST);
+    cfg.W = W; cfg.H = H; T = [1 / W, 1 / H]; cell = arena.w / W; flowBlock = W / FW;
+    buildMask();
+  }
+  function allocDye(w, h) {
+    gl.bindVertexArray(quad); gl.disable(gl.BLEND);
+    const nd = doubleTarget(gl, w, h);
+    if (dye) { resample(dye.read, nd.read); for (const t of [dye.read, dye.write, tmpA, tmpB]) freeTarget(gl, t); }
+    else clearTarget(gl, nd.read);
+    clearTarget(gl, nd.write);
+    dye = nd; tmpA = target(gl, w, h); tmpB = target(gl, w, h);
+    cfg.dyeW = w; cfg.dyeH = h;
+  }
+  // ---- rocks: the engine's circles, rasterized into the solid mask
+  let rocks = [], rockKey = '';
+  const rockData = new Float32Array(24);
+  function buildMask() {
+    if (!mask) return;
+    rockData.fill(0);
+    const n = Math.min(8, rocks.length);
+    for (let i = 0; i < n; i++) rockData.set([rocks[i].x, rocks[i].y, rocks[i].r], i * 3);
+    gl.bindVertexArray(quad);
+    pass(gl, P.mask, mask, {}, (u) => { gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1i(u.uN, n); gl.uniform3fv(u['uRock[0]'], rockData); });
+  }
+  function setRocks(list) {
+    const key = JSON.stringify(list || []);
+    if (key === rockKey) return false;
+    rockKey = key; rocks = (list || []).map((k) => ({ x: k.x, y: k.y, r: k.r }));
+    buildMask();
+    return true;
+  }
+  allocGrid(cfg.W, cfg.H);
+  allocDye(cfg.dyeW, cfg.dyeH);
+
   // Gameplay flow readback: render the coarse grid, read it into a PBO with a fence, and
   // consume it on the next tick (fixed one-tick latency, so the data the engine sees does not
   // depend on timing). getBufferSubData only blocks if the GPU has not finished.
-  const FW = FLOW.w, FH = FLOW.h;
-  if (W !== FW * 4 || H !== FH * 4) throw new Error('flow grid must be velocity grid / 4');
-  const flowT = target(gl, FW, FH, gl.RGBA32F, gl.FLOAT, gl.NEAREST);
   const pbo = gl.createBuffer();
   gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
   gl.bufferData(gl.PIXEL_PACK_BUFFER, FW * FH * 16, gl.STREAM_READ);
@@ -185,8 +266,6 @@ export function createFluid(gl, SIM, arena, FLOW) {
   const flow = { w: FW, h: FH, data: new Float32Array(FW * FH * 4) };
   let pending = false, fence = null, discard = false;
   const rb = { reads: 0, readyWithoutWait: 0, requestMs: 0, takeMs: 0, maxTakeMs: 0 };
-  const T = [1 / W, 1 / H];
-  const cell = arena.w / W;
 
   function reset() {
     for (const t of [vel.read, vel.write, dye.read, dye.write, pres.read, pres.write, curl, div, tmpA, tmpB]) clearTarget(gl, t);
@@ -194,10 +273,20 @@ export function createFluid(gl, SIM, arena, FLOW) {
     discard = pending; flow.data.fill(0);
   }
 
+  // Quality: { dyeW, dyeH, iters, gridW, gridH }. Game logic is untouched: the readback grid is
+  // always FW x FH in arena coordinates.
+  function setQuality(q) {
+    if (q.gridW !== cfg.W || q.gridH !== cfg.H) allocGrid(q.gridW, q.gridH);
+    if (q.dyeW !== cfg.dyeW || q.dyeH !== cfg.dyeH) allocDye(q.dyeW, q.dyeH);
+    cfg.iters = q.iters;
+  }
+
   function requestFlow() {
     const t0 = performance.now();
     gl.bindVertexArray(quad);
-    pass(gl, P.flow, flowT, { uVel: vel.read.tex }, (u) => { gl.uniform2i(u.uRes, W, H); gl.uniform1f(u.uInvCell, 1 / cell); });
+    pass(gl, P.flow, flowT, { uVel: vel.read.tex, uMask: mask.tex }, (u) => {
+      gl.uniform2i(u.uRes, cfg.W, cfg.H); gl.uniform1f(u.uInvCell, 1 / cell); gl.uniform1i(u.uBlock, flowBlock);
+    });
     gl.bindFramebuffer(gl.FRAMEBUFFER, flowT.fbo);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
     gl.readPixels(0, 0, FW, FH, gl.RGBA, gl.FLOAT, 0);
@@ -249,7 +338,8 @@ export function createFluid(gl, SIM, arena, FLOW) {
     for (const w of wake) {
       const a = [w.x0, w.y0], b = [w.x1, w.y1];
       const k = w.speed * params.wake;
-      splat(vel, a, b, SIM.wakeRadius, [w.dx * k, w.dy * k, 0], b, w.sign * params.vortex / w.ticks, SIM.vortexRadius);
+      const wr = w.radius || SIM.wakeRadius, vm = w.vortexMul || 1; // upgrades (engine state)
+      splat(vel, a, b, wr, [w.dx * k, w.dy * k, 0], b, w.sign * params.vortex * vm / w.ticks, SIM.vortexRadius);
       const c = hsv(w.hue, 0.85, 1).map((x) => x * params.dye);
       splat(dye, a, b, SIM.dyeRadius, c);
     }
@@ -272,34 +362,31 @@ export function createFluid(gl, SIM, arena, FLOW) {
       }
     }
     pass(gl, P.curl, curl, { uVel: vel.read.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
-    pass(gl, P.vort, vel.write, { uVel: vel.read.tex, uCurl: curl.tex }, (u) => {
+    pass(gl, P.vort, vel.write, { uVel: vel.read.tex, uCurl: curl.tex, uMask: mask.tex }, (u) => {
       gl.uniform2f(u.uT, T[0], T[1]); gl.uniform1f(u.uC, params.curl); gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uCell, cell);
     });
     vel.swap();
-    pass(gl, P.div, div, { uVel: vel.read.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
+    pass(gl, P.div, div, { uVel: vel.read.tex, uMask: mask.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
     pass(gl, P.scale, pres.write, { uSrc: pres.read.tex }, (u) => gl.uniform1f(u.uK, 0.8));
     pres.swap();
-    for (let i = 0; i < SIM.pressureIters; i++) {
-      pass(gl, P.pres, pres.write, { uP: pres.read.tex, uDiv: div.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
+    for (let i = 0; i < cfg.iters; i++) {
+      pass(gl, P.pres, pres.write, { uP: pres.read.tex, uDiv: div.tex, uMask: mask.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
       pres.swap();
     }
-    pass(gl, P.grad, vel.write, { uP: pres.read.tex, uVel: vel.read.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
+    pass(gl, P.grad, vel.write, { uP: pres.read.tex, uVel: vel.read.tex, uMask: mask.tex }, (u) => gl.uniform2f(u.uT, T[0], T[1]));
     vel.swap();
-    const adv = (d, keep) => {
-      pass(gl, P.advect, d.write, { uVel: vel.read.tex, uSrc: d.read.tex }, (u) => {
-        gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uKeep, keep);
-      });
-      d.swap();
-    };
-    adv(vel, Math.exp(-SIM.velDecayPerSec * dt));
+    pass(gl, P.advect, vel.write, { uVel: vel.read.tex, uSrc: vel.read.tex, uMask: mask.tex }, (u) => {
+      gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uKeep, Math.exp(-SIM.velDecayPerSec * dt)); gl.uniform1f(u.uMaskOn, 1);
+    });
+    vel.swap();
     // dye: MacCormack (forward, backward, corrected) for sharp filaments
-    const advTo = (src, dst, sdt) => pass(gl, P.advect, dst, { uVel: vel.read.tex, uSrc: src.tex }, (u) => {
-      gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1f(u.uDt, sdt); gl.uniform1f(u.uKeep, 1);
+    const advTo = (src, dst, sdt) => pass(gl, P.advect, dst, { uVel: vel.read.tex, uSrc: src.tex, uMask: mask.tex }, (u) => {
+      gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform1f(u.uDt, sdt); gl.uniform1f(u.uKeep, 1); gl.uniform1f(u.uMaskOn, 0);
     });
     advTo(dye.read, tmpA, dt);
     advTo(tmpA, tmpB, -dt);
     pass(gl, P.mac, dye.write, { uVel: vel.read.tex, uSrc: dye.read.tex, uFwd: tmpA.tex, uBack: tmpB.tex }, (u) => {
-      gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform2f(u.uTexel, 1 / dyeW, 1 / dyeH);
+      gl.uniform2f(u.uArena, arena.w, arena.h); gl.uniform2f(u.uTexel, 1 / cfg.dyeW, 1 / cfg.dyeH);
       gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uKeep, Math.pow(0.5, dt / params.dyeHalfLife));
     });
     dye.swap();
@@ -307,7 +394,7 @@ export function createFluid(gl, SIM, arena, FLOW) {
 
   function readStats() {
     gl.bindVertexArray(quad);
-    pass(gl, P.stats, stats, { uVel: vel.read.tex }, (u) => { gl.uniform1i(u.uBlock, BLOCK); gl.uniform2i(u.uRes, W, H); });
+    pass(gl, P.stats, stats, { uVel: vel.read.tex }, (u) => { gl.uniform1i(u.uBlock, BLOCK); gl.uniform2i(u.uRes, cfg.W, cfg.H); });
     const buf = new Float32Array(stats.w * stats.h * 4);
     gl.bindFramebuffer(gl.FRAMEBUFFER, stats.fbo);
     gl.readPixels(0, 0, stats.w, stats.h, gl.RGBA, gl.FLOAT, buf);
@@ -334,5 +421,10 @@ export function createFluid(gl, SIM, arena, FLOW) {
     return { hash: (h >>> 0).toString(16).padStart(8, '0'), total };
   }
 
-  return { step, reset, readStats, dyeHash, dye, quad, requestFlow, takeFlow, readbackStats, resetReadbackStats };
+  return {
+    step, reset, readStats, dyeHash, quad, requestFlow, takeFlow, readbackStats, resetReadbackStats, setRocks, setQuality,
+    get dye() { return dye; },
+    get rocks() { return rocks; },
+    get config() { return { ...cfg, flowW: FW, flowH: FH, flowBlock }; },
+  };
 }

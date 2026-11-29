@@ -86,3 +86,9 @@ export function pass(gl, prog, t, tex = {}, set = null, sw = 0, sh = 0) {
   gl.viewport(0, 0, t ? t.w : sw, t ? t.h : sh);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
+
+export function freeTarget(gl, t) {
+  if (!t) return;
+  gl.deleteFramebuffer(t.fbo);
+  gl.deleteTexture(t.tex);
+}

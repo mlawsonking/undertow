@@ -1,4 +1,42 @@
-# Status: Milestone 2 build (polished vertical slice)
+# Status: Milestone 3 build (depth and replay)
+
+Scope and gates: `MILESTONE-3.md`. The M2 defaults for dash, drift, wake and damage are unchanged (no test showed a regression).
+
+## Done
+- **Rocks** (`makeRocks` in `src/engine.js`, mask in `src/sim.js`, look in `src/render.js`). 3 or 4 per run from the seed, clear of the centre, the spawn edges and each other. Engine: the player is pushed out and a dash glances off; enemies bounce and are hurt above 280 units/s (cause `rock`). Solver: a solid mask rasterized from the same circles; zero velocity inside, solid-aware divergence, Neumann pressure and gradient, and the readback leaves solid cells out. Drawn as basalt with a rim light and a contact shadow; rims pulse orange while a boss is alive.
+- **Ribbon** (blue eel, only shear hurts it) and **anchor** (teal hexagon; grips in slow water and is immune, fast water tears it loose, then impacts break it; grips again after 2.5 s of calm).
+- **Boss, the Maw**, every fifth wave: four plates, only a rock crash above 150 units/s breaks one. Telegraphed by a 2 s crimson warning, a banner naming the weakness, and pulsing rock rims.
+- **Draft** after each cleared wave: three distinct upgrades from the game random stream (Wide wake, Quick turn, Hull pip, Deep whirl, Slack tide); click, keys 1-3 or gamepad X/Y/B. Never blocks: the gap is a fixed 6 s while an offer is open and an unpicked offer stays open. Upgrades live in `state.mods` and stack.
+- **Quality scaler** (`src/main.js`, `setQuality` in `src/sim.js`): six levels (dye 1024 -> 768 -> 512, then 24 -> 14 -> 12 -> 10 pressure iterations, then grid 256 -> 192 -> 128), median of ~2 s windows against 16.7 ms, step-up after two headroom windows with back-off. The readback grid stays 64x36. Level in `__game.quality()` and on the T panel. Measured frame times are ignored on software GL.
+- **Top 5** in `localStorage` (try/catch), shown on the game-over screen with this run highlighted.
+- **Sound**: plate break, anchor torn loose, draft open, pick.
+- **Hooks** (`window.__game`): `rocks`, `draft`, `pick`, `mods`, `jumpToWave`, `quality`, `injectFrameTime`, `feedFrameTimes`, `setQuality`, `enemyInfo`, `top5`.
+- **Engine tests**: `node test/smoke.test.mjs` passes 41/41 (30 from M1/M2 unchanged, 11 new): seeded rock layouts (200 seeds checked for count, clearances and gaps), the player never inside a rock while dashing at it, rock impact damage (fast hurts, slow does not), still water safe for all six types next to rocks, ribbon (fast water and eye do nothing, shear kills), anchor (held and immune below the unmooring speed, torn loose, killed by a wall and by a rock, re-anchors), boss (immune to flow, eye, wall and crash; four rock crashes kill it; a slow one does nothing), wave 5 is a boss wave with the boss first, draft determinism and picks, upgrade effects, and determinism over 2,400 ticks with rocks, new types, a boss and picks under a recorded flow sequence.
+- **`node test/m1-checks.mjs`**: all pass (GL errors 0, vorticity rise 2,924, still fluid 0, dye hash repeats 07f472a1, 0 console and page errors).
+- **`node test/m2-checks.mjs`**: all pass (still water: 0 hurt events over 600 ticks; a dash kills a drifter; 0 GL errors over 1,800 frames; game over and restart). Its screenshots now show rocks.
+- **`node test/m3-checks.mjs`**: all pass (`test/m3-results.json`). SwiftShader, so frame times mean nothing.
+  - a. Flow around a rock (r 45): sampled speed inside the rock max 0; beside it 1662 units/s; in its lee 317 units/s with curl up to 15.7/s of both signs (shed eddies). Control run without the rock: 1903 units/s at the same point.
+  - b. 0 GL errors over 1,800 frames with rocks, ribbons, anchors, a boss and older types. The bot got kills by shear (ribbons), a rock (anchor) and flow, tore anchors loose 7 times and broke one boss plate.
+  - c. The draft appears after wave 1 (3 cards); key 2 applied the middle card (Slack tide: calm x0.75) and closed the offer.
+  - d. Injected 40 ms frame times stepped the scaler down in the live loop (29 s), injected 8 ms brought it back to level 0 (107 s); the synchronous feed walked 0 -> 5 -> 0. The readback grid was 64x36 at every level and the engine still read flow at level 5.
+  - e. 0 console errors and 0 page errors (warnings are Chrome readback performance notices).
+- **Screenshots** (1920x1080, DSF 1) in `shots/`: `rocks.png`, `new-enemies.png`, `boss.png`, `draft.png`, `gameover-top5.png`. Fixes after looking at them: gripping anchors were too dark to read (now teal with bright claws), rocks looked like smooth planets (now flatter, grainier, with a slightly irregular outline, and no seam), the top-5 rows said "wave N" while the stats line said "waves cleared" (now both say waves cleared), and the draft cards did not appear when the game was stepped by the test hook (fixed in the hook).
+
+## Skipped
+- Git and publishing (per instructions).
+- Anything beyond M3 scope: meta progression, modes, settings persistence for tuning, phone or touch support.
+- Rock layouts changing between waves (they vary per run; restarting changes the seed).
+- Non-circular rock physics (the drawn outline wobbles a few units; physics and the mask are circles).
+
+## Unverified
+- **Real-GPU frame time and the scaler's behaviour on real hardware.** On SwiftShader the measured frame times mean nothing, so the scaler was only driven by injected frame times. Whether level 0 holds 60 Hz on the workstation and laptop, whether the 18 ms / 17.2 ms thresholds behave with vsync, and whether the level steps are invisible enough, are unmeasured.
+- **Feel** (Michael only): whether the dash still feels as it did in M2 with rocks in the way; whether rocks add play or clutter; whether the ribbon and anchor read at a glance and their counterplay is learnable; whether the boss's weakness is clear and beating it feels earned (the bot broke one plate in 1,800 frames, so it is possible, but the difficulty is untuned); whether the draft interrupts the flow; upgrade balance.
+- **Sound** for the new events (plays without errors headless; nobody has heard it).
+- Everything listed as unverified for M2 below still is.
+
+---
+
+# Milestone 2 status (kept for reference)
 
 ## Done
 - **Flow readback for gameplay** (`src/sim.js`). Each tick, a shader averages 4x4 blocks of the 256x144 velocity grid into a 64x36 RGBA32F grid of (vx, vy, curl, strain). The grid is read into a PBO with `readPixels`, a fence is set, and the data is read back with `getBufferSubData` on the next tick. That gives a fixed one-tick latency (36,864 bytes per read), so the engine sees the same flow sequence regardless of timing. After a reset, the first read is discarded and the engine gets zero flow.

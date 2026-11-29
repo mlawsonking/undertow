@@ -4,7 +4,10 @@
 // turns into velocity, a vortex and dye) and `state.events` (for sound and effects).
 // The engine reads the fluid only through `flow`, a coarse grid sampled from the GPU and
 // passed into step(): same inputs + same flow sequence = same game.
-import { ARENA, SIM, DEFAULTS, FLOW, GAME, ENEMY } from './config.js';
+// Milestone 3: seeded rocks (plain data; the fluid layer rasterizes the same circles into its
+// solid mask), ribbon and anchor enemies, a boss every fifth wave, and a between-wave draft of
+// upgrades held in state.mods.
+import { ARENA, SIM, DEFAULTS, FLOW, GAME, ENEMY, M3, UPGRADES } from './config.js';
 
 export const TICK_HZ = SIM.tickHz;
 const DT = 1 / TICK_HZ;
@@ -24,6 +27,23 @@ export function mulberry32(seed) {
 }
 
 export const secondsToTicks = (s) => Math.max(0, Math.round(s * TICK_HZ));
+
+// Rocks: 3 or 4 circles per run from the seed (own random stream, so the game stream is unchanged),
+// clear of the central start area, the spawn edges and each other.
+export function makeRocks(seed) {
+  const rng = mulberry32((seed ^ 0x5bd1e995) >>> 0), rocks = [];
+  const n = M3.rocksMin + Math.floor(rng() * (M3.rocksMax - M3.rocksMin + 1));
+  const cx = ARENA.w / 2, cy = ARENA.h / 2, m = M3.rockMargin;
+  for (let tries = 0; rocks.length < n && tries < 400; tries++) {
+    const r = Math.round(M3.rockRMin + rng() * (M3.rockRMax - M3.rockRMin));
+    const x = Math.round(m + rng() * (ARENA.w - 2 * m)), y = Math.round(m * 0.85 + rng() * (ARENA.h - 1.7 * m));
+    const ex = (x - cx) / (M3.clearRx + r), ey = (y - cy) / (M3.clearRy + r);
+    if (ex * ex + ey * ey < 1) continue;
+    if (rocks.some((k) => Math.hypot(k.x - x, k.y - y) < k.r + r + M3.rockGap)) continue;
+    rocks.push({ x, y, r });
+  }
+  return rocks;
+}
 
 // opts.sandbox: no spawning (M1 behaviour). opts.demo: attract mode, the player cannot be hurt.
 export function createState(seed, opts = {}) {
@@ -50,8 +70,13 @@ export function createState(seed, opts = {}) {
       dashCount: 0,
       hue: 0,
       hull: GAME.hull,
+      maxHull: GAME.hull,
       invuln: 0,             // ticks of invulnerability left after a hit
     },
+    rocks: opts.sandbox ? [] : makeRocks(seed),
+    mods: { wake: 1, vortex: 1, cooldown: 1, calm: 1 }, // upgrades taken (multipliers)
+    picks: [],               // upgrade keys taken, in order
+    draft: null,             // { wave, options: [key, key, key] } while an offer is open
     enemies: [], nextId: 1,
     wave: { n: 0, queue: [], between: true, gap: ticks(GAME.firstWaveDelay), spawnTimer: 0 },
     calm: 1,
@@ -109,15 +134,26 @@ export function addEnemy(state, kind, x, y, vx = 0, vy = 0, warnTicks = 0) {
   const T = ENEMY[kind];
   const e = { id: state.nextId++, kind, x, y, vx, vy, r: T.r, hp: T.hp, maxHp: T.hp, warn: warnTicks,
     immune: 0, dmgRate: 0, flash: 0, cause: '', alive: true };
+  if (kind === 'anchor') { e.anchored = true; e.tug = 0; e.loose = 0; }
   state.enemies.push(e);
   return e;
 }
 
+export const isBossWave = (n) => n > 0 && n % M3.bossEvery === 0;
+
 export function waveComposition(n) {
   const list = [];
+  if (isBossWave(n)) { // the boss leads; a few escorts
+    list.push('boss');
+    for (let i = 0; i < 2 + n / M3.bossEvery; i++) list.push('drifter');
+    for (let i = 1; i < n / M3.bossEvery; i++) list.push('anchor');
+    return list;
+  }
   for (let i = 0; i < 3 + n; i++) list.push('drifter');
   for (let i = 0; i < (n >= 2 ? Math.floor(n / 2) : 0); i++) list.push('heavy');
   for (let i = 0; i < (n >= 3 ? Math.floor((n - 1) / 2) : 0); i++) list.push('splitter');
+  for (let i = 0; i < (n >= 3 ? 1 + Math.floor((n - 3) / 3) : 0); i++) list.push('ribbon');
+  for (let i = 0; i < (n >= 4 ? 1 + Math.floor((n - 4) / 3) : 0); i++) list.push('anchor');
   return list;
 }
 
@@ -136,7 +172,38 @@ function spawnPoint(state) {
 }
 
 // Spawn timers run faster the calmer the water: rate = 1 + calmPressure * calm (DECISIONS 17).
-export const pressureRate = (state, params) => 1 + params.calmPressure * state.calm;
+export const pressureRate = (state, params) => 1 + params.calmPressure * state.mods.calm * state.calm;
+
+// ---- draft: three distinct upgrades from the game random stream
+function offerDraft(state, n) {
+  const keys = UPGRADES.map((u) => u.key).filter((k) => k !== 'hull' || state.player.maxHull < M3.maxHull);
+  for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rand(state) * (i + 1)); const t = keys[i]; keys[i] = keys[j]; keys[j] = t; }
+  state.draft = { wave: n, options: keys.slice(0, 3) };
+  state.events.push({ type: 'draft', options: state.draft.options.slice() });
+}
+
+export function applyUpgrade(state, key) {
+  const m = state.mods, p = state.player;
+  if (key === 'wake') m.wake *= 1.25;
+  else if (key === 'vortex') m.vortex *= 1.25;
+  else if (key === 'cooldown') m.cooldown *= 0.8;
+  else if (key === 'calm') m.calm *= 0.75;
+  else if (key === 'hull') { p.maxHull = Math.min(M3.maxHull, p.maxHull + 1); p.hull = Math.min(p.maxHull, p.hull + 1); }
+  else return false;
+  state.picks.push(key);
+  return true;
+}
+
+function pick(state, i) {
+  const d = state.draft;
+  if (!d || !(i >= 0 && i < d.options.length)) return;
+  const key = d.options[i];
+  applyUpgrade(state, key);
+  state.draft = null;
+  // with the offer closed, the rest of the gap runs at the normal (calm-pressured) length
+  if (state.wave.between) state.wave.gap = Math.min(state.wave.gap, ticks(GAME.waveGap));
+  state.events.push({ type: 'pick', key, index: i });
+}
 
 function updateWaves(state, params) {
   const w = state.wave, rate = pressureRate(state, params);
@@ -146,15 +213,18 @@ function updateWaves(state, params) {
     state.score += GAME.waveBonus * w.n;
     state.events.push({ type: 'waveClear', n: w.n });
     w.between = true; w.gap = ticks(GAME.waveGap);
+    offerDraft(state, w.n);
+    w.gap = ticks(M3.draftGap);
   }
   if (w.between) {
-    w.gap -= rate;
+    w.gap -= state.draft ? 1 : rate; // an open offer holds the gap at its fixed length (no rush from calm)
     if (w.gap <= 0) {
       w.n += 1; w.between = false; w.spawnTimer = 0;
       const q = waveComposition(w.n);
       for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rand(state) * (i + 1)); const t = q[i]; q[i] = q[j]; q[j] = t; }
+      const b = q.indexOf('boss'); if (b > 0) { q.splice(b, 1); q.unshift('boss'); }
       w.queue = q;
-      state.events.push({ type: 'waveStart', n: w.n });
+      state.events.push({ type: 'waveStart', n: w.n, boss: isBossWave(w.n) });
     }
     return;
   }
@@ -162,7 +232,7 @@ function updateWaves(state, params) {
     w.spawnTimer -= rate;
     if (w.spawnTimer <= 0) {
       const kind = w.queue.shift(), [x, y] = spawnPoint(state);
-      addEnemy(state, kind, x, y, 0, 0, ticks(GAME.warn));
+      addEnemy(state, kind, x, y, 0, 0, ticks(kind === 'boss' ? M3.bossWarn : GAME.warn));
       w.spawnTimer += Math.max(1, params.spawnEvery * TICK_HZ);
     }
   }
@@ -173,6 +243,21 @@ function damage(e, amount, cause, best) {
   if (amount <= 0 || e.immune > 0) return;
   e.hp -= amount;
   if (amount > best.v) { best.v = amount; e.cause = cause; }
+}
+
+// Rock contact for any body: push it out along the normal; returns the closing speed of the
+// worst impact this tick (0 if none) and reflects the normal velocity with restitution.
+function rockContact(state, e, rest) {
+  let worst = 0;
+  for (const k of state.rocks) {
+    const dx = e.x - k.x, dy = e.y - k.y, rr = k.r + e.r, d2 = dx * dx + dy * dy;
+    if (d2 >= rr * rr) continue;
+    const d = Math.sqrt(d2), nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
+    e.x = k.x + nx * rr; e.y = k.y + ny * rr;
+    const vn = e.vx * nx + e.vy * ny;
+    if (vn < 0) { e.vx -= (1 + rest) * vn * nx; e.vy -= (1 + rest) * vn * ny; worst = Math.max(worst, -vn); }
+  }
+  return worst;
 }
 
 function updateEnemies(state, params, flow) {
@@ -186,27 +271,58 @@ function updateEnemies(state, params, flow) {
     const T = ENEMY[e.kind];
     e.tickDmg = 0; e._best = { v: 0 }; e._hp0 = e.hp;
     sampleFlow(flow, e.x, e.y, FS);
-    const fx = FS[0], fy = FS[1], curl = Math.abs(FS[2]), strain = FS[3];
+    const fx = FS[0], fy = FS[1], curl = Math.abs(FS[2]), strain = FS[3], speed = Math.hypot(fx, fy);
     let sx = 0, sy = 0;
     if (hunting) {
       const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy);
       if (d > 1e-6) { sx = dx / d * params.seek * T.seek; sy = dy / d * params.seek * T.seek; }
     }
+    // Anchor: grips the bottom while the water is slower than the unmooring speed; a few ticks
+    // of faster water tear it loose; loose, it drifts until the water calms, then grips again.
+    let gripped = false;
+    if (e.kind === 'anchor') {
+      if (e.anchored) {
+        e.tug = speed > M3.unmoorSpeed ? e.tug + 1 : Math.max(0, e.tug - 1);
+        if (e.tug >= M3.unmoorTicks) { e.anchored = false; e.tug = 0; e.loose = ticks(M3.looseTime); state.events.push({ type: 'unmoor', id: e.id, x: e.x, y: e.y }); }
+      } else if (speed < M3.looseCalm) {
+        e.loose -= 1;
+        if (e.loose <= 0) { e.anchored = true; state.events.push({ type: 'anchor', id: e.id, x: e.x, y: e.y }); }
+      }
+      gripped = e.anchored;
+    }
     const k = 1 - Math.exp(-T.couple * DT);
-    e.vx += (fx + sx - e.vx) * k; e.vy += (fy + sy - e.vy) * k;
+    if (gripped) { e.vx += (sx - e.vx) * k; e.vy += (sy - e.vy) * k; } // ignores the water; creeps toward you
+    else { e.vx += (fx + sx - e.vx) * k; e.vy += (fy + sy - e.vy) * k; }
     e.x += e.vx * DT; e.y += e.vy * DT;
-    // Fast or shearing water hurts; still water never does.
-    const stress = Math.max(Math.hypot(fx, fy), strain * FLOW.shearLen);
-    if (stress > thr) damage(e, T.flowK * GAME.flowDmg * (stress - thr) / thr * DT, 'flow', e._best);
-    // The eye of a strong whirl: rotation in excess of strain (a vortex core, not a shear layer).
-    const eyeness = curl - strain;
-    if (eyeness > eye) damage(e, T.eyeK * GAME.eyeDmg * (eyeness - eye) / eye * DT, 'eye', e._best);
-    // Walls: bounce; a fast impact hurts.
-    const wallHit = (vn) => { if (vn > GAME.wallDmgSpeed) damage(e, T.impactK * GAME.impactDmg * (vn - GAME.wallDmgSpeed) / GAME.wallDmgSpeed, 'wall', e._best); };
-    if (e.x < e.r) { e.x = e.r; wallHit(-e.vx); e.vx = Math.abs(e.vx) * GAME.restitution; }
-    if (e.x > a.w - e.r) { e.x = a.w - e.r; wallHit(e.vx); e.vx = -Math.abs(e.vx) * GAME.restitution; }
-    if (e.y < e.r) { e.y = e.r; wallHit(-e.vy); e.vy = Math.abs(e.vy) * GAME.restitution; }
-    if (e.y > a.h - e.r) { e.y = a.h - e.r; wallHit(e.vy); e.vy = -Math.abs(e.vy) * GAME.restitution; }
+    // Fast or shearing water hurts (per type); still water never does.
+    if (!gripped) {
+      const stress = Math.max(speed, strain * FLOW.shearLen);
+      if (T.flowK && stress > thr) damage(e, T.flowK * GAME.flowDmg * (stress - thr) / thr * DT, 'flow', e._best);
+      const shear = strain * FLOW.shearLen; // ribbons: shear alone
+      if (T.shearK && shear > thr) damage(e, T.shearK * GAME.flowDmg * (shear - thr) / thr * DT, 'shear', e._best);
+      // The eye of a strong whirl: rotation in excess of strain (a vortex core, not a shear layer).
+      const eyeness = curl - strain;
+      if (T.eyeK && eyeness > eye) damage(e, T.eyeK * GAME.eyeDmg * (eyeness - eye) / eye * DT, 'eye', e._best);
+    }
+    // Walls and rocks: bounce; a fast impact hurts. Loose anchors break at a lower speed; only a
+    // rock hurts the boss (one plate per crash).
+    const impact = (vn, cause) => {
+      if (gripped || vn <= 0) return;
+      if (e.kind === 'boss') {
+        if (cause === 'rock' && vn > M3.bossRockSpeed && e.immune === 0) {
+          e.hp -= 1; e.immune = ticks(M3.bossImmune); e._best.v = 1; e.cause = 'rock';
+          state.events.push({ type: 'plate', id: e.id, x: e.x, y: e.y, plates: e.hp });
+        }
+        return;
+      }
+      const lim = (cause === 'rock' ? M3.rockDmgSpeed : GAME.wallDmgSpeed) * (e.kind === 'anchor' ? M3.looseImpact : 1);
+      if (vn > lim) damage(e, T.impactK * GAME.impactDmg * (vn - lim) / lim, cause, e._best);
+    };
+    if (e.x < e.r) { e.x = e.r; impact(-e.vx, 'wall'); e.vx = Math.abs(e.vx) * GAME.restitution; }
+    if (e.x > a.w - e.r) { e.x = a.w - e.r; impact(e.vx, 'wall'); e.vx = -Math.abs(e.vx) * GAME.restitution; }
+    if (e.y < e.r) { e.y = e.r; impact(-e.vy, 'wall'); e.vy = Math.abs(e.vy) * GAME.restitution; }
+    if (e.y > a.h - e.r) { e.y = a.h - e.r; impact(e.vy, 'wall'); e.vy = -Math.abs(e.vy) * GAME.restitution; }
+    if (state.rocks.length) impact(rockContact(state, e, GAME.restitution), 'rock');
   }
   // Enemy-enemy collisions: separate, exchange momentum, and hurt both when the closing speed is high.
   for (let i = 0; i < list.length; i++) {
@@ -216,7 +332,7 @@ function updateEnemies(state, params, flow) {
       const dx = B.x - A.x, dy = B.y - A.y, rr = A.r + B.r, d2 = dx * dx + dy * dy;
       if (d2 >= rr * rr || d2 < 1e-9) continue;
       const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
-      const ma = ENEMY[A.kind].mass, mb = ENEMY[B.kind].mass, inv = 1 / (ma + mb);
+      const ma = ENEMY[A.kind].mass * (A.anchored ? 20 : 1), mb = ENEMY[B.kind].mass * (B.anchored ? 20 : 1), inv = 1 / (ma + mb);
       const pen = rr - d;
       A.x -= nx * pen * mb * inv; A.y -= ny * pen * mb * inv;
       B.x += nx * pen * ma * inv; B.y += ny * pen * ma * inv;
@@ -228,8 +344,8 @@ function updateEnemies(state, params, flow) {
       const closing = -vn;
       if (closing > GAME.crashDmgSpeed) {
         const base = GAME.impactDmg * (closing - GAME.crashDmgSpeed) / GAME.crashDmgSpeed;
-        damage(A, ENEMY[A.kind].impactK * base * 2 * mb * inv, 'crash', A._best || (A._best = { v: 0 }));
-        damage(B, ENEMY[B.kind].impactK * base * 2 * ma * inv, 'crash', B._best || (B._best = { v: 0 }));
+        if (!A.anchored) damage(A, ENEMY[A.kind].impactK * base * 2 * mb * inv, 'crash', A._best || (A._best = { v: 0 }));
+        if (!B.anchored) damage(B, ENEMY[B.kind].impactK * base * 2 * ma * inv, 'crash', B._best || (B._best = { v: 0 }));
       }
     }
   }
@@ -316,6 +432,15 @@ function clampToArena(state) {
   if (p.x > a.w - BODY_R) { p.x = a.w - BODY_R; p.vx = -Math.abs(p.vx); p.dirX = -Math.abs(p.dirX); }
   if (p.y < BODY_R) { p.y = BODY_R; p.vy = Math.abs(p.vy); p.dirY = Math.abs(p.dirY); }
   if (p.y > a.h - BODY_R) { p.y = a.h - BODY_R; p.vy = -Math.abs(p.vy); p.dirY = -Math.abs(p.dirY); }
+  // Rocks are solid: push out along the normal and reflect the motion (a dash glances off, like a wall).
+  for (const k of state.rocks) {
+    const dx = p.x - k.x, dy = p.y - k.y, rr = k.r + BODY_R, d2 = dx * dx + dy * dy;
+    if (d2 >= rr * rr) continue;
+    const d = Math.sqrt(d2), nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
+    p.x = k.x + nx * rr; p.y = k.y + ny * rr;
+    const vn = p.vx * nx + p.vy * ny; if (vn < 0) { p.vx -= 2 * vn * nx; p.vy -= 2 * vn * ny; }
+    const dn = p.dirX * nx + p.dirY * ny; if (dn < 0) { p.dirX -= 2 * dn * nx; p.dirY -= 2 * dn * ny; }
+  }
 }
 
 // input: { aimX?, aimY?, dash?: boolean, dashDir?: {x,y}, dashSign?: 1|-1 }
@@ -333,6 +458,7 @@ export function step(state, input = {}, params = DEFAULTS, flow = null) {
   if (typeof input.aimX === 'number' && typeof input.aimY === 'number') { p.aimX = input.aimX; p.aimY = input.aimY; }
   if (p.mode === 'idle' && p.cooldownTicks > 0) p.cooldownTicks -= 1;
   if (input.dash && canDash(state)) startDash(state, input, params);
+  if (typeof input.pick === 'number') pick(state, input.pick);
 
   if (p.mode === 'dashing') {
     const x0 = p.x, y0 = p.y;
@@ -342,12 +468,13 @@ export function step(state, input = {}, params = DEFAULTS, flow = null) {
     state.wake.push({
       x0, y0, x1: p.x, y1: p.y, dx: p.dirX, dy: p.dirY,
       speed: params.dashSpeed, sign: p.sign, hue: p.hue, ticks: p.dashTotal,
+      radius: SIM.wakeRadius * state.mods.wake, vortexMul: state.mods.vortex,
       first: p.dashTicks === p.dashTotal,
     });
     p.dashTicks -= 1;
     if (p.dashTicks <= 0) {
       p.mode = 'idle';
-      p.cooldownTicks = secondsToTicks(params.dashCooldown);
+      p.cooldownTicks = secondsToTicks(params.dashCooldown * state.mods.cooldown);
       p.vx *= SIM.dashCarry; p.vy *= SIM.dashCarry;
     }
   } else {

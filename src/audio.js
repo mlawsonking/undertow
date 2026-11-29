@@ -50,7 +50,7 @@ export function createAudio() {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
   }
-  const KILL_BASE = { drifter: 660, heavy: 220, splitter: 440 };
+  const KILL_BASE = { drifter: 660, heavy: 220, splitter: 440, ribbon: 880, anchor: 330, boss: 110 };
 
   return {
     init,
@@ -68,8 +68,13 @@ export function createAudio() {
       const t = ctx.currentTime, f = (KILL_BASE[kind] || 440) * Math.pow(2, Math.min(chain - 1, 7) * 2 / 12);
       tone(t, 'triangle', f, f * 0.98, 0.35, 0.32); tone(t, 'sine', f * 2.01, f * 1.99, 0.22, 0.12);
       noiseBurst(t, 0.12, 'highpass', 3000, 1200, 0.7, 0.18);
-      if (kind === 'heavy') tone(t, 'sine', 90, 45, 0.5, 0.5);
+      if (kind === 'heavy' || kind === 'boss') tone(t, 'sine', 90, 45, kind === 'boss' ? 1.2 : 0.5, 0.5);
     },
+    // Milestone 3: a boss plate breaking, an anchor torn loose, the draft opening and a pick
+    plate() { if (!live()) return; const t = ctx.currentTime; tone(t, 'square', 150, 60, 0.5, 0.25); noiseBurst(t, 0.35, 'lowpass', 2400, 300, 0.9, 0.6); },
+    unmoor() { if (!live()) return; const t = ctx.currentTime; tone(t, 'triangle', 300, 620, 0.25, 0.14); },
+    draft() { if (!live()) return; const t = ctx.currentTime; [392, 587.3].forEach((f, i) => tone(t + i * 0.12, 'sine', f, f, 0.5, 0.1)); },
+    pick() { if (!live()) return; const t = ctx.currentTime; tone(t, 'triangle', 784, 1046.5, 0.3, 0.18); },
     hurt() { if (!live()) return; const t = ctx.currentTime; noiseBurst(t, 0.05, 'bandpass', 2400 + Math.random() * 1500, 1800, 6, 0.05); },
     waveStart() { if (!live()) return; const t = ctx.currentTime; tone(t, 'sine', 196, 196, 0.9, 0.12, 0.2); tone(t, 'sine', 293.7, 293.7, 0.9, 0.08, 0.25); },
     waveClear() { if (!live()) return; const t = ctx.currentTime; [523.3, 659.3, 784].forEach((f, i) => tone(t + i * 0.09, 'triangle', f, f, 0.6, 0.16)); },

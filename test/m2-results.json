@@ -43,13 +43,13 @@
       "end": {
         "mode": "play",
         "phase": "play",
-        "hull": 998,
-        "score": 950,
-        "kills": 7,
+        "hull": 996,
+        "score": 650,
+        "kills": 5,
         "wave": 2,
         "wavesCleared": 1,
-        "enemies": 3,
-        "calm": 0.0015802520837424944
+        "enemies": 5,
+        "calm": 0.000007477335888915815
       }
     },
     "d_readback_cost": {
@@ -57,10 +57,10 @@
       "status": "measured, but meaningless here: software GL (SwiftShader); take time includes waiting for the whole tick of GPU work",
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "reads": 2049,
-      "meanRequestMs": 0.08892142507549886,
-      "meanTakeMs": 267.7161542215908,
-      "maxTakeMs": 395.09999999962747,
-      "meanTotalMs": 267.8050756466663,
+      "meanRequestMs": 0.11268911664790063,
+      "meanTakeMs": 591.3654953636276,
+      "maxTakeMs": 942.1999999992549,
+      "meanTotalMs": 591.4781844802756,
       "readyWithoutWait": 19,
       "bytesPerRead": 36864
     },
@@ -68,8 +68,8 @@
       "pass": true,
       "mode": "over",
       "overlayVisible": true,
-      "text": "HULL BREACHED\n300\nWaves cleared 0  ·  Kills 2  ·  New best\n\nClick, Enter or A to dive again",
-      "storedBest": "300"
+      "text": "HULL BREACHED\n600\nWaves cleared 0  ·  Kills 3  ·  New best\nTOP 5 ON THIS MACHINE\n600\n0 waves cleared · 3 kills\n\nClick, Enter or A to dive again",
+      "storedBest": "600"
     },
     "quick_restart": {
       "pass": true,

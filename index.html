@@ -26,6 +26,26 @@
   #chain{display:block;font-size:12px;color:#ffd27a;height:14px}
   #banner{position:fixed;top:13%;left:0;right:0;text-align:center;font-size:15px;letter-spacing:.5em;text-transform:uppercase;opacity:0;transition:opacity .6s;text-shadow:0 0 18px rgba(120,200,255,.6)}
   #banner.show{opacity:.85}
+  #banner small{display:block;margin-top:.9em;font-size:12px;letter-spacing:.22em;opacity:.8}
+  #draft{position:fixed;left:0;right:0;bottom:9%;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+  #draft[hidden]{display:none}
+  #draft .dh{font-size:12px;letter-spacing:.4em;text-transform:uppercase;opacity:.75;margin-bottom:10px}
+  #cards{display:flex;gap:14px;pointer-events:auto}
+  .card{width:200px;padding:14px 14px 13px;background:rgba(6,14,30,.72);border:1px solid rgba(150,210,255,.35);border-radius:10px;color:#d8ecff;font:inherit;text-align:left;cursor:pointer;backdrop-filter:blur(3px)}
+  .card:hover{border-color:rgba(190,235,255,.9);background:rgba(14,30,56,.85)}
+  .card kbd{display:block;font:11px system-ui,sans-serif;letter-spacing:.2em;opacity:.55;margin-bottom:6px}
+  .card b{display:block;font-weight:600;font-size:16px;letter-spacing:.06em;color:#9fe6ff;margin-bottom:4px}
+  .card span{display:block;font-size:13px;opacity:.85;line-height:1.35}
+  #oTopBox{margin:-.8em 0 1.6em;min-width:280px}
+  #oTopBox[hidden]{display:none}
+  #oTopBox h3{font-weight:400;font-size:12px;letter-spacing:.4em;text-transform:uppercase;opacity:.6;margin:0 0 .6em}
+  #oTop{list-style:none;margin:0;padding:0;counter-reset:r}
+  #oTop li{display:flex;justify-content:space-between;gap:2em;padding:3px 10px;font-variant-numeric:tabular-nums;opacity:.8;counter-increment:r}
+  #oTop li::before{content:counter(r);opacity:.5;width:1em}
+  #oTop li span{flex:1;text-align:left}
+  #oTop li em{font-style:normal;opacity:.6;font-size:.9em}
+  #oTop li.me{opacity:1;color:#ffd27a;background:rgba(255,210,122,.08);border-radius:4px}
+  #panel .pq{font-size:11px;line-height:1.4;color:#9df;margin:0 0 8px;opacity:.9}
   #over{background:rgba(2,5,12,.5)}
   #over h2{font-weight:200;letter-spacing:.35em;text-transform:uppercase;font-size:2rem;margin:0 0 .8em}
   #oScore{font-size:4rem;font-weight:200;font-variant-numeric:tabular-nums}
@@ -47,6 +67,7 @@
   <div id="hull"></div>
   <div id="hudR"><span id="wave"></span><span id="score"></span><span id="chain"></span></div>
   <div id="banner"></div>
+  <div id="draft" hidden><div class="dh">Choose an upgrade</div><div id="cards"></div></div>
 </div>
 <div id="ui" class="screen">
   <h1 id="title"></h1>
@@ -58,6 +79,7 @@
   <h2>Hull breached</h2>
   <div id="oScore">0</div>
   <div id="oStats"></div>
+  <div id="oTopBox" hidden><h3>Top 5 on this machine</h3><ol id="oTop"></ol></div>
   <p id="again" class="keys">Click, Enter or A to dive again</p>
 </div>
 <button id="mute" type="button">sound on (M)</button>

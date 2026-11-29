@@ -20,24 +20,24 @@
       "pass": null,
       "status": "not measurable here (software GL)",
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
-      "frames": 601,
-      "meanMs": 722.5723793677204,
-      "medianMs": 716.5999999999767,
-      "p99Ms": 1000,
-      "maxMs": 1116.6000000000058
+      "frames": 602,
+      "meanMs": 647.5378737541528,
+      "medianMs": 633.3000000000175,
+      "p99Ms": 833.2999999999884,
+      "maxMs": 850
     },
     "4_dash_vorticity": {
       "pass": true,
       "minRiseRequired": 1,
       "preDash": 0,
-      "rise": 2924.3311876678467,
+      "rise": 2924.3311877059937,
       "framesAfter": {
-        "0": 2924.3311876678467,
-        "60": 12259.449255981446,
-        "300": 3292.2035495090486,
-        "600": 1695.6025346088409
+        "0": 2924.3311877059937,
+        "60": 14053.517359390258,
+        "300": 4048.51921833992,
+        "600": 1473.0111423683165
       },
-      "peak": 12259.449255981446,
+      "peak": 14053.517359390258,
       "decayRequired": "frame600 < 0.9*frame0 and < frame300"
     },
     "5_still_fluid": {
@@ -47,17 +47,17 @@
     },
     "6_dye_hash_repeat": {
       "pass": true,
-      "hash1": "73a2ce73",
-      "hash2": "73a2ce73"
+      "hash1": "07f472a1",
+      "hash2": "07f472a1"
     },
     "7_engine_smoke": {
       "pass": true,
       "exitCode": 0,
       "tail": [
-        "ok   waves progress: wave n+1 starts after wave n is cleared",
-        "ok   calm pressure: still water brings enemies sooner than churning water",
-        "ok   kills score with a chain multiplier and splitters split",
-        "ok   engine deterministic given a recorded flow sequence"
+        "ok   wave 5 is a boss wave and the boss arrives first, with a long warning",
+        "ok   draft: three distinct upgrades after each clear, same for the same seed; picking applies one; never blocks",
+        "ok   upgrade effects: wider wake, stronger vortex, shorter cooldown, a hull pip, gentler calm pressure",
+        "ok   engine deterministic with rocks, new types, a boss and picks under a recorded flow sequence"
       ]
     },
     "8_mouse_space_cooldown": {
@@ -71,7 +71,7 @@
     },
     "8b_gamepad": {
       "pass": true,
-      "vorticityAfterSyntheticPadPress": 10304.139928469658,
+      "vorticityAfterSyntheticPadPress": 10304.139936013222,
       "note": "navigator.getGamepads shimmed"
     }
   }

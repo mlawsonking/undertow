@@ -25,6 +25,9 @@ export function createPanel(root, params) {
     box.appendChild(row);
     rows[p.key] = { input, val, p };
   }
+  const status = document.createElement('div');
+  status.className = 'pq';
+  head.after(status);
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.textContent = 'Reset to defaults';
@@ -34,5 +37,5 @@ export function createPanel(root, params) {
   // keep clicks on the panel from dashing
   box.addEventListener('pointerdown', (e) => e.stopPropagation());
   root.appendChild(box);
-  return { el: box, sync, toggle(on = box.hidden) { box.hidden = !on; } };
+  return { el: box, sync, toggle(on = box.hidden) { box.hidden = !on; }, setStatus(t) { if (status.textContent !== t) status.textContent = t; } };
 }

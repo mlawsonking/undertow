@@ -62,5 +62,48 @@ export const ENEMY = {
   drifter: { r: 10, hp: 1.0, couple: 14.0, seek: 1.0, mass: 1, flowK: 1.0, eyeK: 1.0, impactK: 1.0, score: 100 },
   heavy: { r: 19, hp: 3.5, couple: 3.0, seek: 0.55, mass: 4, flowK: 0.1, eyeK: 1.5, impactK: 0.3, score: 300 },
   splitter: { r: 14, hp: 1.6, couple: 8.0, seek: 0.8, mass: 2, flowK: 0.7, eyeK: 1.0, impactK: 0.8, score: 200 },
+  // Milestone 3. ribbon: only shear hurts it (rides fast water, spins through eyes unharmed).
+  ribbon: { r: 10, hp: 1.2, couple: 10.0, seek: 0.9, mass: 1, flowK: 0, shearK: 1.6, eyeK: 0, impactK: 0.4, score: 250 },
+  // anchor: grips the bottom in slow water (immune to everything); fast water tears it loose,
+  // then only impacts hurt it, and hard.
+  anchor: { r: 15, hp: 1.4, couple: 9.0, seek: 0.5, mass: 3, flowK: 0, eyeK: 0, impactK: 2.2, score: 350 },
+  // boss: armour plates; only a fast crash into a rock breaks one.
+  boss: { r: 46, hp: 4, couple: 2.2, seek: 0.45, mass: 14, flowK: 0, eyeK: 0, impactK: 0, score: 3000 },
 };
-export const ENEMY_KINDS = ['drifter', 'heavy', 'splitter'];
+export const ENEMY_KINDS = ['drifter', 'heavy', 'splitter', 'ribbon', 'anchor', 'boss'];
+
+// Milestone 3 rules: rocks, anchor, boss, draft.
+export const M3 = {
+  rocksMin: 3, rocksMax: 4, rockRMin: 42, rockRMax: 78, maxRocks: 8,
+  rockMargin: 170,               // rocks keep this far from the arena edges (spawns come from the edges)
+  clearRx: 360, clearRy: 215,    // and out of this central ellipse (where the run starts)
+  rockGap: 110,                  // minimum water channel between two rocks
+  rockDmgSpeed: 280,             // closing speed above which a rock impact hurts (same as a wall)
+  unmoorSpeed: 240, unmoorTicks: 8, looseTime: 2.5, looseCalm: 120, looseImpact: 0.6,
+  bossEvery: 5, bossWarn: 2.0, bossRockSpeed: 150, bossImmune: 0.8,
+  draftGap: 6.0,                 // the wave gap while an upgrade offer is open (no calm pressure)
+  maxHull: 7,
+};
+
+// Upgrades offered in the between-wave draft (three distinct per offer). Multipliers stack.
+export const UPGRADES = [
+  { key: 'wake', name: 'Wide wake', text: 'Your wake is 25% wider' },
+  { key: 'cooldown', name: 'Quick turn', text: 'Dash cooldown 20% shorter' },
+  { key: 'hull', name: 'Hull pip', text: 'One more hull pip, and one repaired' },
+  { key: 'vortex', name: 'Deep whirl', text: 'Your whirls spin 25% harder' },
+  { key: 'calm', name: 'Slack tide', text: 'Still water calls them 25% slower' },
+];
+
+// Automatic quality scaler (render layer only; the engine always sees the 64x36 flow grid).
+// Steps down dye resolution first, then pressure iterations, then the velocity grid.
+export const QUALITY = {
+  budgetMs: 16.7, downAt: 1.08, upAt: 1.03, windowMs: 2000, windowFrames: 120, upWindows: 2,
+  levels: [
+    { dyeW: 1024, dyeH: 576, iters: 24, gridW: 256, gridH: 144 },
+    { dyeW: 768, dyeH: 432, iters: 24, gridW: 256, gridH: 144 },
+    { dyeW: 512, dyeH: 288, iters: 24, gridW: 256, gridH: 144 },
+    { dyeW: 512, dyeH: 288, iters: 14, gridW: 256, gridH: 144 },
+    { dyeW: 512, dyeH: 288, iters: 12, gridW: 192, gridH: 108 },
+    { dyeW: 512, dyeH: 288, iters: 10, gridW: 128, gridH: 72 },
+  ],
+};
