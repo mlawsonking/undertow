@@ -1,4 +1,58 @@
-# Status: Milestone 3 build (depth and replay)
+# Status: Milestone 4 build (finish and settings)
+
+Scope and gates: `MILESTONE-4.md` (DECISIONS.md items 34 to 36). The Basin is unchanged; hull 4, safe dash-through, no phone support and the M2 dash, drift, wake and damage defaults all stand.
+
+## Done
+- **Second arena, the Millrace**, picked from the title (two cards; arrows or d-pad switch, the choice is remembered).
+  - Cross-current made in the fluid solver (`src/sim.js`): a body force that exactly balances the velocity decay, so the steady state is the profile (70 units/s in the race, 12% of that on the slack banks) and the player's wake adds on top. The water is periodic left to right and passes through grates at both ends; bodies bounce off them. Dye flows in clean at the upstream grate.
+  - Engine (`src/engine.js`): the nominal profile is data (`currentAt`); it carries the player's body (60%), lets the Holdfast hold station, and makes calm measure stirring on top of the current. Enemies feel the current through the sampled flow.
+  - Own rock rules (`makeRaceRocks`): two piers in the race, one each side of the start, plus one or two bank rocks.
+  - **The Holdfast**, its boss every fifth wave: only water running upstream past it (faster than 150 units/s against the current, for 3 ticks in a row) hurts it, at 0.2 hp/s at twice that speed (4 hp). It enters from the top or bottom bank. Telegraph: 2 s amber spawn warning, banner "Only water running against the current hurts it", amber chevrons behind it pointing upstream, streamers turning amber while it lives.
+  - Streamers (render layer only) make the current visible.
+  - Top 5 and best score per arena (the Basin keeps the M3 keys, so existing scores stay).
+- **Pause menu** (Esc, P, gamepad Start): Resume, Settings, Quit to title. The fixed-step loop (`src/loop.js`) runs no ticks while it is open. Menus work with mouse, keyboard (Tab, Enter, Space, Esc) and gamepad (d-pad, A, B, Start).
+- **Settings card** (pause menu, or Esc / "settings" on the title): volume, quality automatic or pinned to level 0 to 5, reduced shake and flashes. `src/settings.js` validates every field; every storage access is in try/catch; with storage blocked the card says the settings last for the session.
+- **Frame-time readout** on the T panel: median and p95 per quality level with frame counts, and "Copy numbers" (fails quietly with a note when the clipboard is blocked or missing). Frames over 1 s, paused or hidden frames, and the frames right after a level change are left out.
+- **Known issues fixed**: the banner subtitle sits on a dark pill so it reads over bright dye; the game-over screen no longer draws enemies and has a darker backdrop and a panel behind the top 5.
+- **Hooks** (`window.__game`): `reset(seed, arena)`, `arena`, `selectedArena`, `selectArena`, `currentAt`, `menu`, `openPause`, `openSettings`, `closeMenus`, `settings`, `frameTimes`, `frameTimeText`, `copyNumbers`, `liveTick`, `top5(arena)`.
+- **Engine tests**: `node test/smoke.test.mjs` passes 51/51 (41 from M1-M3 unchanged, 10 new). The Basin test reruns two long M3 scenarios (2,400 ticks; and 9,000 ticks through the boss wave with drafts) and matches SHA-256 fingerprints taken with the M3 engine before any change. Others: Millrace rocks over 200 seeds, current profile and player carry, bare current safe for all seven types, Holdfast immunities (downstream, eye, shear, sideways, wall, rock, crash) and its weakness (including: below the threshold, and splashes shorter than 3 ticks, do nothing), calm on top of the current, Millrace determinism over 2,400 ticks, settings (validation, round trip, corrupt, blocked and throwing storage), and pause (no ticks and no state change over 600 paused frames; one tick after resuming, not a burst).
+- **`node test/m1-checks.mjs`**: all pass, the same numbers as M3: GL errors 0, vorticity rise 2,924, still fluid 0, dye hash repeats 07f472a1 (the same hash as M3, so the Basin fluid is bit-identical), 0 console and page errors.
+- **`node test/m2-checks.mjs`**: all pass (still water 0 hurt events over 600 ticks; a dash kills a drifter; 0 GL errors over 1,800 frames; game over, top 5 now titled "Top 5 · Still Basin", restart; 0 console errors).
+- **`node test/m3-checks.mjs`**: all pass with the M3 numbers (rock: inside 0, beside 1,661.5, lee curl 15.73/s of both signs; 0 GL errors over 1,800 frames; draft key 2; scaler live down 18 s, up 71 s, ladder 0-5-0; 0 console errors).
+- **`node test/m4-checks.mjs`**: all pass (`test/m4-results.json`). SwiftShader, so no frame time here is performance.
+  - a. Cross-current in the readback grid with no input: race-band column means 63.1 to 70 units/s at all nine columns, both grates included (nominal 70; minimum 63.1 = 90%); banks 11.0; Basin control max 0.
+  - a2. Bare current safe: 600 ticks with waves spawning and no dashing: 0 hurt events, peak stress 168 (threshold 200), peak whirl eye 2.3 (threshold 8).
+  - b. 0 GL errors over 1,800 frames in the Millrace with rocks, the Holdfast, ribbons, anchors, heavies, drifters and splitters; the bot got shear, flow and wall kills and tore anchors loose 4 times.
+  - c. Holdfast: 15 dashes upstream past it killed it (cause `upstream`); 15 dashes downstream through it (it was pinned on the downstream grate for 34 ticks) left it at full health with 0 hurt events.
+  - d. Pause in the live loop: Esc, P and gamepad Start each opened the menu; the engine tick and the dye hash did not change over 1.0 to 1.5 s; each resume advanced the tick.
+  - e. Settings changed through the card (volume 35%, quality pinned to 3, reduced on) and the arena (Millrace, by arrow key) all survived a reload, and a click on the title then started the Millrace. With `localStorage` throwing: the page started, the card applied volume and quality for the session and said storage is blocked, a run played to game over, 0 console and page errors.
+  - f. Pinned to level 2: 30 s of injected 40 ms frames and 20 s of 8 ms frames left it at 2 (and 600 / 2,400 fed samples); back on Automatic the same 45 ms feed stepped it 2 -> 4 -> 5.
+  - g. T panel: six level rows with median, p95 and frame counts (45 frames at level 0 here). "Copy numbers" put the summary on the clipboard (permission granted); with `writeText` rejecting, throwing, or the clipboard missing, it showed "The clipboard is blocked here..." and logged nothing.
+  - h. 0 console errors and 0 page errors (warnings are Chrome readback performance notices).
+- **Screenshots** (1920x1080, DSF 1) in `shots/`: `arena2.png`, `boss2.png`, `pause.png`, `settings.png`, `panel-frametimes.png` (and the M2/M3 shots, regenerated by their checks). Fixes after looking at them: the Holdfast spawned at the downstream grate, half off-screen, where you could not get downstream of it (it now enters from the top or bottom bank, mid-arena); the boss2 shot showed a contact hit and the boss under the banner (re-composed).
+- **Fix rounds, as the gates found them**:
+  - Current speed. At 105 units/s the water beside a pier reached a stress of about 245, over the damage threshold. At 80 it crept to 197. It is now 70.
+  - Start-up transient. A new run filled the current through the previous run's rock mask, giving a stress of 248. Fixed by building the new mask first.
+  - Holdfast balance. At 1.6 hp/s it died in 2 dashes; it is now 0.2 hp/s.
+  - Holdfast splash. The downstream control once took a single-tick 0.0013 hp hit: the whirl at the end of a dash into the grate splashed water upstream for one tick. The weakness now needs 3 ticks in a row of upstream water (gate c: 2 rounds).
+  - Frame-time readout. Frames over 250 ms were dropped, so a slow machine would have reported nothing; the cut is now 1 s (gate g: 1 round).
+
+## Skipped
+- Git, publishing and deploying (per instructions).
+- Anything beyond M4 scope: more arenas, a current that changes direction, per-arena wave mixes, meta progression, phone or touch support.
+- Auto-pause when the tab loses focus (the dt cap already keeps a tab switch from jumping the game).
+- Holdfast difficulty tuning beyond the two changes above.
+
+## Unverified
+- **Real-GPU frame times.** Nothing in this build was measured on a real GPU. The T panel now records them: Michael should play a few minutes in each arena, open T and press "Copy numbers". The Millrace adds one full-grid pass per tick (the current force), which should be cheap.
+- **Feel** (Michael only): whether the current is something to use and fight or just a nuisance; whether the Holdfast's weakness reads from its telegraph and beating it feels earned (untuned beyond the bot needing 15 upstream dashes; when it enters from the top bank the wave banner briefly overlaps it); whether reduced shake and flashes goes far enough; whether the dash still feels as in M2 in both arenas.
+- **Gamepad menus** were driven only by a shimmed `navigator.getGamepads` (Start toggling pause); the d-pad and A/B navigation of the menus has not been tried on a real pad.
+- **Clipboard** on real browsers: tested in headless Chromium with the permission granted, rejected, throwing and missing.
+- Everything listed as unverified for M3 and M2 below still is.
+
+---
+
+# Milestone 3 status (kept for reference)
 
 Scope and gates: `MILESTONE-3.md`. The M2 defaults for dash, drift, wake and damage are unchanged (no test showed a regression).
 

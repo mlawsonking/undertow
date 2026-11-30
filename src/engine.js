@@ -7,7 +7,11 @@
 // Milestone 3: seeded rocks (plain data; the fluid layer rasterizes the same circles into its
 // solid mask), ribbon and anchor enemies, a boss every fifth wave, and a between-wave draft of
 // upgrades held in state.mods.
-import { ARENA, SIM, DEFAULTS, FLOW, GAME, ENEMY, M3, UPGRADES } from './config.js';
+// Milestone 4: a second arena (the Millrace) with a steady cross-current. The current itself lives
+// in the fluid solver; the engine knows its nominal profile as data (like the rocks) to carry the
+// player's body, to let the Holdfast hold station, and to measure calm as stirring on top of it.
+// The Basin (the default arena) is unchanged.
+import { ARENA, SIM, DEFAULTS, FLOW, GAME, ENEMY, M3, M4, UPGRADES, arenaById } from './config.js';
 
 export const TICK_HZ = SIM.tickHz;
 const DT = 1 / TICK_HZ;
@@ -45,8 +49,46 @@ export function makeRocks(seed) {
   return rocks;
 }
 
+// Millrace rocks (own stream): two piers in the race, one upstream and one downstream of the start,
+// then one or two smaller rocks on the slack top or bottom bank. Same clearances as the Basin rule:
+// away from the edges, out of a central start area, and a water channel between any two.
+export function makeRaceRocks(seed) {
+  const rng = mulberry32((seed ^ 0x27d4eb2f) >>> 0), rocks = [];
+  const C = arenaById('race').current, cx = ARENA.w / 2, cy = ARENA.h / 2, m = M3.rockMargin;
+  const clear = (x, y, r) => {
+    const ex = (x - cx) / (M4.raceClearRx + r), ey = (y - cy) / (M4.raceClearRy + r);
+    return ex * ex + ey * ey >= 1 && !rocks.some((k) => Math.hypot(k.x - x, k.y - y) < k.r + r + M3.rockGap);
+  };
+  for (const [x0, x1] of [[m, cx], [cx, ARENA.w - m]]) {
+    for (let t = 0; t < 300; t++) {
+      const r = Math.round(M4.pierRMin + rng() * (M4.pierRMax - M4.pierRMin));
+      const x = Math.round(x0 + rng() * (x1 - x0)), y = Math.round(C.y0 + (rng() * 2 - 1) * M4.pierBand);
+      if (clear(x, y, r)) { rocks.push({ x, y, r }); break; }
+    }
+  }
+  const nb = M4.bankMin + Math.floor(rng() * (M4.bankMax - M4.bankMin + 1)), n = rocks.length + nb;
+  const yTop = m * 0.85, yIn = C.y0 - C.core - C.edge * 0.5; // the top bank: y from yTop to yIn (mirrored below)
+  for (let t = 0; rocks.length < n && t < 400; t++) {
+    const r = Math.round(M4.bankRMin + rng() * (M4.bankRMax - M4.bankRMin));
+    const off = yTop + rng() * Math.max(0, yIn - yTop), y = Math.round(rng() < 0.5 ? off : ARENA.h - off);
+    const x = Math.round(m + rng() * (ARENA.w - 2 * m));
+    if (clear(x, y, r)) rocks.push({ x, y, r });
+  }
+  return rocks;
+}
+
+// The nominal current at arena height y (units/s, along +x); cur = state.current (null: still arena).
+// The fluid solver's forcing uses the same profile.
+export function currentAt(cur, y) {
+  if (!cur) return 0;
+  const t = Math.min(1, Math.max(0, (Math.abs(y - cur.y0) - cur.core) / cur.edge));
+  return cur.u * (cur.floor + (1 - cur.floor) * (1 - t * t * (3 - 2 * t)));
+}
+
 // opts.sandbox: no spawning (M1 behaviour). opts.demo: attract mode, the player cannot be hurt.
+// opts.arena: 'basin' (default) or 'race'.
 export function createState(seed, opts = {}) {
+  const A = arenaById(opts.arena);
   const rng = mulberry32(seed);
   const hue0 = Math.round(rng() * 1e6) / 1e6;
   return {
@@ -73,7 +115,11 @@ export function createState(seed, opts = {}) {
       maxHull: GAME.hull,
       invuln: 0,             // ticks of invulnerability left after a hit
     },
-    rocks: opts.sandbox ? [] : makeRocks(seed),
+    arenaId: A.id,
+    current: A.current ? { ...A.current } : null, // nominal current profile (null in the Basin)
+    playerCarry: A.playerCarry || 0,
+    calmRange: [A.calmLow ?? FLOW.calmLow, A.calmHigh ?? FLOW.calmHigh],
+    rocks: opts.sandbox ? [] : A.id === 'race' ? makeRaceRocks(seed) : makeRocks(seed),
     mods: { wake: 1, vortex: 1, cooldown: 1, calm: 1 }, // upgrades taken (multipliers)
     picks: [],               // upgrade keys taken, in order
     draft: null,             // { wave, options: [key, key, key] } while an offer is open
@@ -125,7 +171,19 @@ function updateFlowStats(state, flow) {
   }
   st.meanSpeed = sum; st.maxSpeed = maxS; st.maxCurl = maxC; st.maxEye = maxE; st.maxStress = maxT;
   // Calm: 1 in still water, 0 when the arena is churning. Smoothed so it builds and drains.
-  const target = 1 - Math.min(1, Math.max(0, (sum - FLOW.calmLow) / (FLOW.calmHigh - FLOW.calmLow)));
+  // In a current, calm measures the stirring on top of it: mean |flow - nominal current|.
+  let stir = sum;
+  if (state.current && flow && flow.data) {
+    const d = flow.data, w = flow.w, h = flow.h; stir = 0;
+    for (let j = 0; j < h; j++) {
+      const c = currentAt(state.current, (j + 0.5) * ARENA.h / h);
+      for (let i = 0; i < w; i++) { const k = (j * w + i) * 4; stir += Math.hypot(d[k] - c, d[k + 1]); }
+    }
+    stir /= w * h;
+  }
+  const [lo, hi] = state.current ? state.calmRange : [FLOW.calmLow, FLOW.calmHigh];
+  if (state.current) st.stir = stir;
+  const target = 1 - Math.min(1, Math.max(0, (stir - lo) / (hi - lo)));
   state.calm += (target - state.calm) * (1 - Math.exp(-DT / FLOW.calmTau));
 }
 
@@ -135,16 +193,17 @@ export function addEnemy(state, kind, x, y, vx = 0, vy = 0, warnTicks = 0) {
   const e = { id: state.nextId++, kind, x, y, vx, vy, r: T.r, hp: T.hp, maxHp: T.hp, warn: warnTicks,
     immune: 0, dmgRate: 0, flash: 0, cause: '', alive: true };
   if (kind === 'anchor') { e.anchored = true; e.tug = 0; e.loose = 0; }
+  if (kind === 'holdfast') e.upRun = 0;
   state.enemies.push(e);
   return e;
 }
 
 export const isBossWave = (n) => n > 0 && n % M3.bossEvery === 0;
 
-export function waveComposition(n) {
+export function waveComposition(n, arenaId = 'basin') {
   const list = [];
   if (isBossWave(n)) { // the boss leads; a few escorts
-    list.push('boss');
+    list.push(arenaById(arenaId).boss);
     for (let i = 0; i < 2 + n / M3.bossEvery; i++) list.push('drifter');
     for (let i = 1; i < n / M3.bossEvery; i++) list.push('anchor');
     return list;
@@ -220,9 +279,9 @@ function updateWaves(state, params) {
     w.gap -= state.draft ? 1 : rate; // an open offer holds the gap at its fixed length (no rush from calm)
     if (w.gap <= 0) {
       w.n += 1; w.between = false; w.spawnTimer = 0;
-      const q = waveComposition(w.n);
+      const q = waveComposition(w.n, state.arenaId), bk = arenaById(state.arenaId).boss;
       for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rand(state) * (i + 1)); const t = q[i]; q[i] = q[j]; q[j] = t; }
-      const b = q.indexOf('boss'); if (b > 0) { q.splice(b, 1); q.unshift('boss'); }
+      const b = q.indexOf(bk); if (b > 0) { q.splice(b, 1); q.unshift(bk); }
       w.queue = q;
       state.events.push({ type: 'waveStart', n: w.n, boss: isBossWave(w.n) });
     }
@@ -231,8 +290,10 @@ function updateWaves(state, params) {
   if (w.queue.length && alive < GAME.maxAlive) {
     w.spawnTimer -= rate;
     if (w.spawnTimer <= 0) {
-      const kind = w.queue.shift(), [x, y] = spawnPoint(state);
-      addEnemy(state, kind, x, y, 0, 0, ticks(kind === 'boss' ? M3.bossWarn : GAME.warn));
+      const kind = w.queue.shift();
+      // the Holdfast enters from the top or bottom bank, mid-arena, so the player can get downstream of it
+      const [x, y] = kind === 'holdfast' ? [600 + rand(state) * 400, rand(state) < 0.5 ? 40 : state.arena.h - 40] : spawnPoint(state);
+      addEnemy(state, kind, x, y, 0, 0, ticks(kind === 'boss' ? M3.bossWarn : kind === 'holdfast' ? M4.holdWarn : GAME.warn));
       w.spawnTimer += Math.max(1, params.spawnEvery * TICK_HZ);
     }
   }
@@ -291,8 +352,10 @@ function updateEnemies(state, params, flow) {
       gripped = e.anchored;
     }
     const k = 1 - Math.exp(-T.couple * DT);
+    // the Holdfast holds station against the background current: only the stirring on top moves it
+    const hold = e.kind === 'holdfast' ? currentAt(state.current, e.y) : 0;
     if (gripped) { e.vx += (sx - e.vx) * k; e.vy += (sy - e.vy) * k; } // ignores the water; creeps toward you
-    else { e.vx += (fx + sx - e.vx) * k; e.vy += (fy + sy - e.vy) * k; }
+    else { e.vx += (fx - hold + sx - e.vx) * k; e.vy += (fy + sy - e.vy) * k; }
     e.x += e.vx * DT; e.y += e.vy * DT;
     // Fast or shearing water hurts (per type); still water never does.
     if (!gripped) {
@@ -303,6 +366,11 @@ function updateEnemies(state, params, flow) {
       // The eye of a strong whirl: rotation in excess of strain (a vortex core, not a shear layer).
       const eyeness = curl - strain;
       if (T.eyeK && eyeness > eye) damage(e, T.eyeK * GAME.eyeDmg * (eyeness - eye) / eye * DT, 'eye', e._best);
+      // the Holdfast: only water running upstream (against the current, which runs along +x) hurts it
+      if (e.kind === 'holdfast') {
+        e.upRun = -fx > M4.holdUpSpeed ? (e.upRun || 0) + 1 : 0; // a run of upstream water, not a splash
+        if (e.upRun >= M4.holdUpTicks) damage(e, M4.holdDmg * (-fx - M4.holdUpSpeed) / M4.holdUpSpeed * DT, 'upstream', e._best);
+      }
     }
     // Walls and rocks: bounce; a fast impact hurts. Loose anchors break at a lower speed; only a
     // rock hurts the boss (one plate per crash).
@@ -464,6 +532,7 @@ export function step(state, input = {}, params = DEFAULTS, flow = null) {
     const x0 = p.x, y0 = p.y;
     p.vx = p.dirX * params.dashSpeed; p.vy = p.dirY * params.dashSpeed;
     p.x += p.vx * DT; p.y += p.vy * DT;
+    if (state.current) p.x += state.playerCarry * currentAt(state.current, p.y) * DT; // the current carries the body
     clampToArena(state);
     state.wake.push({
       x0, y0, x1: p.x, y1: p.y, dx: p.dirX, dy: p.dirY,
@@ -487,6 +556,7 @@ export function step(state, input = {}, params = DEFAULTS, flow = null) {
       p.vx *= k; p.vy *= k;
     }
     p.x += p.vx * DT; p.y += p.vy * DT;
+    if (state.current) p.x += state.playerCarry * currentAt(state.current, p.y) * DT;
     clampToArena(state);
   }
   return state;

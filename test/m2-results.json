@@ -57,10 +57,10 @@
       "status": "measured, but meaningless here: software GL (SwiftShader); take time includes waiting for the whole tick of GPU work",
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "reads": 2049,
-      "meanRequestMs": 0.11268911664790063,
-      "meanTakeMs": 591.3654953636276,
-      "maxTakeMs": 942.1999999992549,
-      "meanTotalMs": 591.4781844802756,
+      "meanRequestMs": 0.10693020985555858,
+      "meanTakeMs": 417.1962420693292,
+      "maxTakeMs": 620.3000000007451,
+      "meanTotalMs": 417.30317227918476,
       "readyWithoutWait": 19,
       "bytesPerRead": 36864
     },
@@ -68,7 +68,7 @@
       "pass": true,
       "mode": "over",
       "overlayVisible": true,
-      "text": "HULL BREACHED\n600\nWaves cleared 0  ·  Kills 3  ·  New best\nTOP 5 ON THIS MACHINE\n600\n0 waves cleared · 3 kills\n\nClick, Enter or A to dive again",
+      "text": "HULL BREACHED\n600\nWaves cleared 0  ·  Kills 3  ·  New best\nTOP 5 · STILL BASIN\n600\n0 waves cleared · 3 kills\n\nClick, Enter or A to dive again",
       "storedBest": "600"
     },
     "quick_restart": {

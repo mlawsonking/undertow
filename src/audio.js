@@ -1,10 +1,11 @@
 // Synthesized sound, no assets: dash whoosh, a whirl hum that follows vorticity, hits, kills,
 // wave chimes. The context is created on the first user gesture; M or the button mutes.
 const KEY = 'fluid-arena-muted';
+// Milestone 4: a master volume (settings card) on top of mute.
 
 export function createAudio() {
   let ctx = null, master = null, noise = null, hum = null;
-  let muted = false;
+  let muted = false, volume = 1; // volume 0..1 from the settings card; 1 = the M3 level
   try { muted = localStorage.getItem(KEY) === '1'; } catch { /* storage unavailable */ }
 
   function init() {
@@ -13,7 +14,7 @@ export function createAudio() {
     if (!AC) return;
     try { ctx = new AC(); } catch { ctx = null; return; }
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.7;
+    master.gain.value = muted ? 0 : 0.7 * volume;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.ratio.value = 4;
     master.connect(comp); comp.connect(ctx.destination);
@@ -58,8 +59,13 @@ export function createAudio() {
     toggleMute() {
       muted = !muted;
       try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch { /* ignore */ }
-      if (master) master.gain.setTargetAtTime(muted ? 0 : 0.7, ctx.currentTime, 0.03);
+      if (master) master.gain.setTargetAtTime(muted ? 0 : 0.7 * volume, ctx.currentTime, 0.03);
       return muted;
+    },
+    get volume() { return volume; },
+    setVolume(v) {
+      volume = Math.min(1, Math.max(0, Number(v) || 0));
+      if (master) master.gain.setTargetAtTime(muted ? 0 : 0.7 * volume, ctx.currentTime, 0.03);
     },
     dash() { if (!live()) return; const t = ctx.currentTime; noiseBurst(t, 0.42, 'bandpass', 380, 2600, 1.4, 0.5); noiseBurst(t + 0.05, 0.5, 'lowpass', 900, 160, 0.7, 0.25); },
     hit() { if (!live()) return; const t = ctx.currentTime; tone(t, 'sine', 120, 38, 0.45, 0.9); noiseBurst(t, 0.22, 'lowpass', 1800, 200, 0.8, 0.5); },

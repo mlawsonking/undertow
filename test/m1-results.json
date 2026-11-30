@@ -21,10 +21,10 @@
       "status": "not measurable here (software GL)",
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "frames": 602,
-      "meanMs": 647.5378737541528,
-      "medianMs": 633.3000000000175,
-      "p99Ms": 833.2999999999884,
-      "maxMs": 850
+      "meanMs": 452.0583056478405,
+      "medianMs": 450,
+      "p99Ms": 583.3000000000029,
+      "maxMs": 616.7000000000116
     },
     "4_dash_vorticity": {
       "pass": true,
@@ -54,10 +54,10 @@
       "pass": true,
       "exitCode": 0,
       "tail": [
-        "ok   wave 5 is a boss wave and the boss arrives first, with a long warning",
-        "ok   draft: three distinct upgrades after each clear, same for the same seed; picking applies one; never blocks",
-        "ok   upgrade effects: wider wake, stronger vortex, shorter cooldown, a hull pip, gentler calm pressure",
-        "ok   engine deterministic with rocks, new types, a boss and picks under a recorded flow sequence"
+        "ok   Millrace calm measures stirring on top of the current, not the current itself",
+        "ok   engine deterministic in the Millrace with rocks, the Holdfast and picks under a recorded flow sequence",
+        "ok   settings: defaults, validation and clamping, round trip, and blocked or broken storage falls back",
+        "ok   pause: the fixed-step loop runs no ticks while paused, so the engine does not advance; it resumes cleanly"
       ]
     },
     "8_mouse_space_cooldown": {

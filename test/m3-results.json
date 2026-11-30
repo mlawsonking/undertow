@@ -2,7 +2,7 @@
   "failed": [],
   "consoleErrors": 0,
   "pageErrors": 0,
-  "warnings": 514,
+  "warnings": 257,
   "errLog": [],
   "results": {
     "renderer": {
@@ -109,11 +109,11 @@
       "live": {
         "down": {
           "reached": 1,
-          "seconds": 27.385
+          "seconds": 21.027
         },
         "up": {
           "reached": 0,
-          "seconds": 106.145
+          "seconds": 72.673
         }
       },
       "levelsSeen": [
@@ -277,43 +277,11 @@
       "flowAtLowestLevel": 559.3516732255273,
       "glErrors": 0
     },
-    "top5_on_game_over": {
-      "pass": true,
-      "mode": "over",
-      "top5": [
-        {
-          "score": 18450,
-          "waves": 6,
-          "kills": 61,
-          "day": "2026-11-28"
-        },
-        {
-          "score": 9200,
-          "waves": 3,
-          "kills": 30,
-          "day": "2026-11-28"
-        },
-        {
-          "score": 2100,
-          "waves": 1,
-          "kills": 9,
-          "day": "2026-11-27"
-        },
-        {
-          "score": 2100,
-          "waves": 0,
-          "kills": 6,
-          "day": "2026-11-29"
-        }
-      ],
-      "rows": 4,
-      "me": "2,1000 waves cleared · 6 kills"
-    },
     "e_console_errors": {
       "pass": true,
       "consoleErrors": 0,
       "pageErrors": 0,
-      "warnings": 514,
+      "warnings": 257,
       "note": "warnings are Chrome readback performance notices"
     }
   }

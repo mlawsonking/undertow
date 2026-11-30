@@ -69,8 +69,11 @@ export const ENEMY = {
   anchor: { r: 15, hp: 1.4, couple: 9.0, seek: 0.5, mass: 3, flowK: 0, eyeK: 0, impactK: 2.2, score: 350 },
   // boss: armour plates; only a fast crash into a rock breaks one.
   boss: { r: 46, hp: 4, couple: 2.2, seek: 0.45, mass: 14, flowK: 0, eyeK: 0, impactK: 0, score: 3000 },
+  // Milestone 4, the Millrace's boss: holds its station against the current (ignores the background
+  // current); only water running upstream past it hurts it.
+  holdfast: { r: 44, hp: 4, couple: 2.2, seek: 0.4, mass: 14, flowK: 0, eyeK: 0, impactK: 0, score: 3000 },
 };
-export const ENEMY_KINDS = ['drifter', 'heavy', 'splitter', 'ribbon', 'anchor', 'boss'];
+export const ENEMY_KINDS = ['drifter', 'heavy', 'splitter', 'ribbon', 'anchor', 'boss', 'holdfast'];
 
 // Milestone 3 rules: rocks, anchor, boss, draft.
 export const M3 = {
@@ -107,3 +110,34 @@ export const QUALITY = {
     { dyeW: 512, dyeH: 288, iters: 10, gridW: 128, gridH: 72 },
   ],
 };
+
+// Milestone 4: arenas. The Basin is the M1-M3 arena, unchanged. The Millrace has a steady current
+// left to right, made in the fluid solver (a body force balancing the velocity decay, so the steady
+// state is this profile; the water is periodic left to right through grates that stop bodies).
+// Profile: u(y) = u * (floor + (1 - floor) * (1 - smoothstep(core, core + edge, |y - y0|))).
+export const ARENAS = [
+  { id: 'basin', name: 'Still Basin', blurb: 'Still water. Every current is one you made.', boss: 'boss', bossName: 'the Maw',
+    bossHint: 'Only a crash into a rock breaks its plates' },
+  { id: 'race', name: 'The Millrace', blurb: 'A steady current runs through. Ride it, or fight it.', boss: 'holdfast', bossName: 'the Holdfast',
+    bossHint: 'Only water running against the current hurts it',
+    current: { u: 70, y0: 450, core: 150, edge: 230, floor: 0.12 },
+    playerCarry: 0.6,      // fraction of the local current that carries the player's body
+    // calm measures stirring on top of the current: mean |flow - current profile|, mapped low..high to calm 1..0
+    calmLow: 12, calmHigh: 56 },
+];
+export const ARENA_IDS = ARENAS.map((a) => a.id);
+export const arenaById = (id) => ARENAS.find((a) => a.id === id) || ARENAS[0];
+
+// Millrace rock rules and the Holdfast.
+export const M4 = {
+  piers: 2, pierRMin: 50, pierRMax: 68, pierBand: 90,    // piers: in the race, within this of y0
+  bankMin: 1, bankMax: 2, bankRMin: 38, bankRMax: 54,    // bank rocks: on the slack top or bottom bank
+  raceClearRx: 300, raceClearRy: 170,                   // central start area kept clear
+  holdUpSpeed: 150,      // upstream water speed (units/s, against the current) above which the Holdfast is hurt
+  holdUpTicks: 3,        // ...for this many ticks in a row (a run of water, not a one-tick splash off a whirl)
+  holdDmg: 0.2,          // hp/s at twice that speed (a good upstream dash past it takes about a band)
+  holdWarn: 2.0,
+};
+
+// Player settings (pause menu / settings card), kept in localStorage.
+export const SETTINGS = { key: 'fluid-arena-settings', defaults: { volume: 1, quality: 'auto', reduced: false, arena: 'basin' } };

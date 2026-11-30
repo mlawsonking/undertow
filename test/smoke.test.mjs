@@ -2,8 +2,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
-import { createState as createGame, step, placePlayer, canDash, secondsToTicks, addEnemy, sampleFlow, waveComposition, makeRocks, isBossWave, applyUpgrade, pressureRate } from '../src/engine.js';
-import { GAME_TITLE, DEFAULTS, PARAMS, GAME, FLOW, ENEMY, M3, SIM, UPGRADES, ARENA } from '../src/config.js';
+import { createState as createGame, step, placePlayer, canDash, secondsToTicks, addEnemy, sampleFlow, waveComposition, makeRocks, isBossWave, applyUpgrade, pressureRate, makeRaceRocks, currentAt } from '../src/engine.js';
+import { GAME_TITLE, DEFAULTS, PARAMS, GAME, FLOW, ENEMY, M3, M4, SIM, UPGRADES, ARENA, ARENAS, arenaById, QUALITY, SETTINGS } from '../src/config.js';
+import { normalizeSettings, loadSettings, saveSettings, settingsDefaults, SETTINGS_KEY } from '../src/settings.js';
+import { createLoop } from '../src/loop.js';
+import { createHash } from 'node:crypto';
 // M1 tests run in sandbox mode (no enemy spawns), which is the M1 game exactly.
 const createState = (seed) => createGame(seed, { sandbox: true });
 
@@ -372,5 +375,161 @@ t('engine deterministic with rocks, new types, a boss and picks under a recorded
     }
     return JSON.stringify([s, log]); };
   const a = play(); assert.equal(a, play()); assert.ok(JSON.parse(a)[0].rocks.length >= 3);
+});
+
+// ---- Milestone 4 engine tests: the Millrace (current, rocks, Holdfast), the Basin unchanged, settings, pause
+const RACE = arenaById('race'), CUR = RACE.current;
+const raceLab = (rocks = []) => { const s = createGame(3, { sandbox: true, arena: 'race' }); s.rocks = rocks.map((k) => ({ ...k })); placePlayer(s, 800, 450); return s; };
+// a pure current flow: each cell carries the nominal current at its row (what the solver converges to)
+const currentFlow = (extra = () => [0, 0, 0, 0]) => {
+  const d = new Float32Array(FW * FH * 4);
+  for (let j = 0; j < FH; j++) for (let i = 0; i < FW; i++) { const e = extra(i, j); d.set([currentAt(CUR, (j + 0.5) * ARENA.h / FH) + e[0], e[1], e[2], e[3]], (j * FW + i) * 4); }
+  return { w: FW, h: FH, data: d };
+};
+// The Basin fingerprints were taken with the Milestone 3 engine before any M4 change (same scenarios).
+const m3Flows = []; for (let k = 0; k < 40; k++) {
+  const d = new Float32Array(FW * FH * 4); let r = k * 104729 + 3;
+  for (let j = 0; j < FH; j++) for (let i = 0; i < FW; i++) {
+    r = (r * 1103515245 + 12345) & 0x7fffffff;
+    const cx = 12 + k, dx = i - cx, dy = j - 14, q = Math.exp(-(dx * dx + dy * dy) / 50);
+    d.set([-dy * 90 * q + (r % 300), dx * 90 * q, 15 * q, (r % 13)], (j * FW + i) * 4);
+  }
+  m3Flows.push({ w: FW, h: FH, data: d });
+}
+const fingerprint = (s, log) => createHash('sha256').update(JSON.stringify({ tick: s.tick, player: s.player, enemies: s.enemies, rocks: s.rocks, wave: s.wave, calm: s.calm, score: s.score, kills: s.kills, mods: s.mods, picks: s.picks, rng: s.rng, log })).digest('hex');
+t('the Basin is unchanged: two long runs match fingerprints taken with the Milestone 3 engine', () => {
+  for (const opts of [undefined, { arena: 'basin' }]) {
+    const s = createGame(12, opts); const log = [];
+    for (let i = 0; i < 2400; i++) {
+      if (i === 100) { addEnemy(s, 'ribbon', 300, 300); addEnemy(s, 'anchor', 1300, 600); addEnemy(s, 'boss', 1200, 200); }
+      step(s, { aimX: 800 + 500 * Math.sin(i * 0.01), aimY: 450, dash: i % 41 === 0, pick: s.draft && i % 7 === 0 ? i % 3 : undefined }, P, m3Flows[Math.floor(i / 60) % 40]);
+      s.player.invuln = 99; log.push(s.events.map((e) => e.type).join());
+    }
+    assert.equal(fingerprint(s, log), '221caabe12c5421a0d8d2b02b1d599b2f6d798728b6e87ca3c2d7d5db4041d6d', 'scenario A');
+    const b = createGame(31, opts); const lb = [];
+    for (let i = 0; i < 9000; i++) {
+      step(b, { aimX: 800 + 400 * Math.cos(i * 0.013), aimY: 450 + 200 * Math.sin(i * 0.017), dash: i % 37 === 0, pick: b.draft && i % 11 === 0 ? i % 3 : undefined }, P, m3Flows[Math.floor(i / 45) % 40]);
+      b.player.invuln = 99;
+      if (i % 50 === 0) for (const e of b.enemies) if (e.warn === 0) e.hp = Math.min(e.hp, 0.0001);
+      lb.push(b.events.map((e) => e.type + (e.kind || '')).join());
+    }
+    assert.equal(fingerprint(b, lb), '4c6ef310c56049ae168676b2bb76f27a0a7b1bc73b519263842df6ae2b009d99', 'scenario B (through the boss wave)');
+  }
+  assert.deepEqual(createGame(4, { arena: 'basin' }).rocks, makeRocks(4)); assert.equal(createGame(4).arenaId, 'basin'); assert.equal(createGame(4).current, null);
+});
+t('Millrace rocks: two piers in the race (one each side of the start), one or two bank rocks, all clear', () => {
+  assert.deepEqual(makeRaceRocks(1), makeRaceRocks(1)); assert.notDeepEqual(makeRaceRocks(1), makeRaceRocks(2));
+  assert.deepEqual(createGame(7, { arena: 'race' }).rocks, makeRaceRocks(7)); assert.equal(createGame(7, { arena: 'race', sandbox: true }).rocks.length, 0);
+  const bankEdge = CUR.y0 - CUR.core - CUR.edge * 0.5;
+  for (let seed = 1; seed <= 200; seed++) {
+    const R = makeRaceRocks(seed), piers = R.filter((k) => Math.abs(k.y - CUR.y0) <= M4.pierBand), banks = R.filter((k) => Math.abs(k.y - CUR.y0) >= CUR.y0 - bankEdge);
+    assert.equal(piers.length, 2, 'two piers, seed ' + seed); assert.ok(piers.some((k) => k.x < 800) && piers.some((k) => k.x > 800), 'one each side, seed ' + seed);
+    assert.ok(banks.length >= M4.bankMin && banks.length <= M4.bankMax && piers.length + banks.length === R.length, 'banks, seed ' + seed);
+    for (const k of piers) assert.ok(k.r >= M4.pierRMin && k.r <= M4.pierRMax);
+    for (const k of banks) assert.ok(k.r >= M4.bankRMin && k.r <= M4.bankRMax);
+    for (const k of R) {
+      assert.ok(k.x - k.r > 40 && k.x + k.r < ARENA.w - 40 && k.y - k.r > 40 && k.y + k.r < ARENA.h - 40, 'edge clear');
+      assert.ok(Math.hypot(k.x - 800, k.y - 450) > k.r + 150, 'centre clear');
+      for (const o of R) if (o !== k) assert.ok(Math.hypot(o.x - k.x, o.y - k.y) >= o.r + k.r + M3.rockGap, 'gap');
+    }
+  }
+});
+t('current profile: full in the race, slack on the banks, none in the Basin; it carries the player in the Millrace only', () => {
+  assert.equal(currentAt(CUR, CUR.y0), CUR.u); assert.ok(currentAt(CUR, CUR.y0 + CUR.core) === CUR.u);
+  assert.ok(Math.abs(currentAt(CUR, 20) - CUR.u * CUR.floor) < 1e-9 && Math.abs(currentAt(CUR, 880) - CUR.u * CUR.floor) < 1e-9, 'banks slack');
+  assert.equal(currentAt(null, 450), 0);
+  for (let y = 0; y <= 450; y += 10) assert.ok(currentAt(CUR, y) <= currentAt(CUR, y + 10) + 1e-9, 'monotone toward the middle');
+  const r = raceLab(), b = lab(); placePlayer(b, 800, 450);
+  for (let i = 0; i < 600; i++) { step(r, { aimX: 800, aimY: 450 }, P, ZERO); step(b, { aimX: 800, aimY: 450 }, P, ZERO); }
+  assert.ok(r.player.x > 800 + 40, 'carried downstream while holding the aim: ' + r.player.x.toFixed(1));
+  assert.ok(Math.abs(r.player.y - 450) < 1 && Math.abs(b.player.x - 800) < 1e-6, 'Basin: not carried');
+  const d = raceLab(); placePlayer(d, 400, 450); step(d, { dash: true, dashDir: { x: 1, y: 0 } }, P, ZERO);
+  assert.ok(Math.abs(d.player.x - (400 + (P.dashSpeed + RACE.playerCarry * CUR.u) / 60)) < 1e-9, 'the dash itself is the M2 dash, plus the carry');
+});
+t('the bare current is safe: 600 ticks of pure current hurt no type, the Holdfast included', () => {
+  const flow = currentFlow();
+  for (const kind of Object.keys(ENEMY)) {
+    const s = raceLab([{ x: 400, y: 450, r: 60 }]); placePlayer(s, 100, 100);
+    addEnemy(s, kind, 700, 450); addEnemy(s, kind, 1300, 200); addEnemy(s, kind, 200, 650);
+    let hurt = 0;
+    for (let i = 0; i < 600; i++) { step(s, { aimX: 100, aimY: 100 }, P, flow); hurt += s.events.filter((e) => e.type === 'hurt').length; }
+    assert.equal(hurt, 0, kind + ' hurt by the bare current'); assert.equal(s.enemies.length, 3, kind);
+  }
+});
+t('Holdfast: wave 5 in the Millrace; immune to downstream flow, whirl eye, shear, walls, rocks and crashes', () => {
+  assert.deepEqual(waveComposition(5, 'race').filter((k) => k === 'holdfast'), ['holdfast']); assert.equal(waveComposition(5, 'race')[0], 'holdfast');
+  assert.ok(!waveComposition(5, 'race').includes('boss') && waveComposition(5).includes('boss') && waveComposition(5, 'basin').includes('boss'), 'the Maw stays the Basin boss');
+  assert.deepEqual(waveComposition(4, 'race'), waveComposition(4), 'other waves are the same mix');
+  const s = createGame(9, { arena: 'race' }); const starts = [];
+  for (let i = 0; i < 60000 && s.wave.n < 5; i++) { step(s, {}, P, ZERO); s.player.invuln = 99; for (const e of s.events) if (e.type === 'waveStart') starts.push(e);
+    if (s.draft) step(s, { pick: 0 }, P, ZERO); for (const e of s.enemies) if (e.warn === 0) e.hp = -1; }
+  assert.ok(starts.find((e) => e.n === 5).boss); for (let i = 0; i < 30 && !s.enemies.length; i++) step(s, {}, P, ZERO);
+  assert.equal(s.enemies[0].kind, 'holdfast'); assert.ok(s.enemies[0].warn > secondsToTicks(GAME.warn));
+  assert.ok(s.enemies[0].x >= 600 && s.enemies[0].x <= 1000 && (s.enemies[0].y === 40 || s.enemies[0].y === ARENA.h - 40), 'enters from a bank, mid-arena');
+  const full = (s) => s.enemies.filter((e) => e.kind === 'holdfast').every((e) => e.hp === ENEMY.holdfast.hp);
+  const cases = {
+    downstream: [currentFlow(() => [900, 0, 0, 0]), 120], eye: [currentFlow(() => [0, 0, P.eyeCurl * 4, 0]), 240],
+    shear: [currentFlow(() => [0, 0, 0, P.dmgSpeed * 3 / FLOW.shearLen]), 240], sideways: [currentFlow(() => [0, 900, 0, 0]), 60],
+  };
+  for (const [name, [flow, n]] of Object.entries(cases)) { const h = raceLab(); placePlayer(h, 100, 100); addEnemy(h, 'holdfast', 800, 450); for (let i = 0; i < n; i++) step(h, {}, P, flow); assert.ok(full(h), name); }
+  const w = raceLab(); placePlayer(w, 100, 100); addEnemy(w, 'holdfast', 1500, 450, 2500, 0); for (let i = 0; i < 20; i++) step(w, {}, P, ZERO); assert.ok(full(w), 'wall (the grate)');
+  const r = raceLab([{ x: 800, y: 450, r: 60 }]); placePlayer(r, 100, 100); addEnemy(r, 'holdfast', 690, 450, 2500, 0); for (let i = 0; i < 20; i++) step(r, {}, P, ZERO); assert.ok(full(r), 'rock (the Maw weakness)');
+  const c = raceLab(); placePlayer(c, 100, 100); addEnemy(c, 'holdfast', 700, 450, 0, 0); addEnemy(c, 'heavy', 790, 450, -2500, 0);
+  for (let i = 0; i < 20; i++) step(c, {}, P, ZERO); assert.ok(full(c), 'crash');
+});
+t('Holdfast: water running upstream above the threshold hurts it (cause upstream) and kills it; just below does not', () => {
+  const below = raceLab(); placePlayer(below, 100, 100); addEnemy(below, 'holdfast', 800, 450);
+  const slow = uniformFlow(-M4.holdUpSpeed * 0.95, 0); for (let i = 0; i < 300; i++) step(below, {}, P, slow);
+  assert.equal(below.enemies[0].hp, ENEMY.holdfast.hp, 'below the threshold');
+  const flick = raceLab(); placePlayer(flick, 100, 100); addEnemy(flick, 'holdfast', 800, 450);
+  for (let i = 0; i < 300; i++) step(flick, {}, P, i % 10 < M4.holdUpTicks - 1 ? uniformFlow(-M4.holdUpSpeed * 3, 0) : ZERO);
+  assert.equal(flick.enemies[0].hp, ENEMY.holdfast.hp, 'splashes shorter than holdUpTicks do nothing');
+  const s = raceLab(); placePlayer(s, 100, 100); addEnemy(s, 'holdfast', 800, 450); let kill = null, n = 0;
+  const up = uniformFlow(-M4.holdUpSpeed * 3, 0);
+  for (; n < 1200 && !kill; n++) { step(s, {}, P, up); kill = s.events.find((e) => e.type === 'kill'); s.enemies.forEach((e) => { e.x = 800; e.y = 450; }); }
+  assert.ok(kill && kill.kind === 'holdfast' && kill.cause === 'upstream', JSON.stringify(kill));
+  assert.ok(n > 30, 'it takes sustained upstream water (' + n + ' ticks)');
+});
+t('Millrace calm measures stirring on top of the current, not the current itself', () => {
+  const run = (flow) => { const s = createGame(5, { sandbox: true, arena: 'race' }); for (let i = 0; i < 600; i++) step(s, {}, P, flow); return s.calm; };
+  assert.ok(run(currentFlow()) > 0.95, 'bare current is calm');
+  assert.ok(run(currentFlow((i, j) => [((i + j) % 2 ? 1 : -1) * 120, 60, 0, 0])) < 0.05, 'stirring on top is rough');
+  const b = createGame(5, { sandbox: true }); for (let i = 0; i < 600; i++) step(b, {}, P, currentFlow()); assert.ok(b.calm < 0.3, 'the same flow in the Basin reads as rough: ' + b.calm.toFixed(3));
+});
+t('engine deterministic in the Millrace with rocks, the Holdfast and picks under a recorded flow sequence', () => {
+  const play = () => { const s = createGame(13, { arena: 'race' }); const log = [];
+    for (let i = 0; i < 2400; i++) {
+      if (i === 100) { addEnemy(s, 'holdfast', 900, 400); addEnemy(s, 'ribbon', 300, 300); addEnemy(s, 'anchor', 1300, 600); }
+      step(s, { aimX: 800 + 500 * Math.sin(i * 0.01), aimY: 450, dash: i % 41 === 0, pick: s.draft && i % 7 === 0 ? i % 3 : undefined }, P, m3Flows[Math.floor(i / 60) % 40]);
+      s.player.invuln = 99; log.push(s.events.map((e) => e.type).join());
+    }
+    return JSON.stringify([s, log]); };
+  const a = play(); assert.equal(a, play()); assert.equal(JSON.parse(a)[0].arenaId, 'race');
+});
+t('settings: defaults, validation and clamping, round trip, and blocked or broken storage falls back', () => {
+  assert.deepEqual(settingsDefaults(), SETTINGS.defaults); assert.equal(SETTINGS_KEY, SETTINGS.key);
+  assert.deepEqual(normalizeSettings(null), SETTINGS.defaults); assert.deepEqual(normalizeSettings('junk'), SETTINGS.defaults);
+  assert.deepEqual(normalizeSettings({ volume: 7, quality: 9, reduced: 'yes', arena: 'moon' }), { ...SETTINGS.defaults, volume: 1 });
+  assert.deepEqual(normalizeSettings({ volume: -1, quality: '3', reduced: true, arena: 'race' }), { volume: 0, quality: 3, reduced: true, arena: 'race' });
+  assert.equal(normalizeSettings({ quality: QUALITY.levels.length - 1 }).quality, QUALITY.levels.length - 1); assert.equal(normalizeSettings({ quality: 1.5 }).quality, 'auto');
+  const mem = new Map(), store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+  assert.deepEqual(loadSettings(() => store), SETTINGS.defaults, 'empty storage');
+  const mine = { volume: 0.35, quality: 2, reduced: true, arena: 'race' };
+  assert.equal(saveSettings(() => store, mine), true); assert.deepEqual(loadSettings(() => store), mine, 'round trip');
+  mem.set(SETTINGS_KEY, '{not json'); assert.deepEqual(loadSettings(() => store), SETTINGS.defaults, 'corrupt JSON');
+  const blocked = () => { throw new Error('SecurityError'); };
+  assert.deepEqual(loadSettings(blocked), SETTINGS.defaults); assert.equal(saveSettings(blocked, mine), false);
+  const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); } };
+  assert.deepEqual(loadSettings(() => throwing), SETTINGS.defaults); assert.equal(saveSettings(() => throwing, mine), false);
+});
+t('pause: the fixed-step loop runs no ticks while paused, so the engine does not advance; it resumes cleanly', () => {
+  const loop = createLoop(1 / 60), s = createGame(21); const frame = 1 / 60 + 1e-9;
+  const run = (frames, paused) => { for (let f = 0; f < frames; f++) { const n = loop.advance(frame, paused); for (let i = 0; i < n; i++) step(s, { aimX: 900, aimY: 500, dash: s.tick % 30 === 0 }, P, ZERO); } };
+  run(120, false); const t0 = s.tick, snap = JSON.stringify(s); assert.equal(t0, 120);
+  run(600, true); assert.equal(s.tick, t0, 'tick frozen'); assert.equal(JSON.stringify(s), snap, 'state frozen');
+  assert.equal(loop.acc, 0, 'no backlog builds up while paused');
+  assert.equal(loop.advance(0.1, true), 0); assert.equal(loop.advance(1 / 60 + 1e-9, false), 1, 'one frame after resuming is one tick, not a burst');
+  run(60, false); assert.equal(s.tick, t0 + 60);
+  assert.equal(createLoop(1 / 60).advance(10), 4, 'long hitches are capped');
 });
 process.exit(fails ? 1 : 0);

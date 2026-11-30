@@ -24,9 +24,9 @@
   #hudR{position:fixed;top:14px;right:20px;text-align:right;font-size:13px;letter-spacing:.18em;opacity:.8;text-transform:uppercase}
   #score{display:block;font-size:22px;letter-spacing:.06em;opacity:1;margin-top:2px}
   #chain{display:block;font-size:12px;color:#ffd27a;height:14px}
-  #banner{position:fixed;top:13%;left:0;right:0;text-align:center;font-size:15px;letter-spacing:.5em;text-transform:uppercase;opacity:0;transition:opacity .6s;text-shadow:0 0 18px rgba(120,200,255,.6)}
-  #banner.show{opacity:.85}
-  #banner small{display:block;margin-top:.9em;font-size:12px;letter-spacing:.22em;opacity:.8}
+  #banner{position:fixed;top:13%;left:0;right:0;text-align:center;font-size:15px;letter-spacing:.5em;text-transform:uppercase;opacity:0;transition:opacity .6s;text-shadow:0 0 4px rgba(0,0,0,.9),0 0 18px rgba(120,200,255,.6)}
+  #banner.show{opacity:.9}
+  #banner small{display:table;margin:.9em auto 0;padding:5px 14px;font-size:12px;letter-spacing:.22em;background:rgba(2,6,14,.68);border-radius:14px;text-shadow:0 0 3px rgba(0,0,0,.9)}
   #draft{position:fixed;left:0;right:0;bottom:9%;display:flex;flex-direction:column;align-items:center;pointer-events:none}
   #draft[hidden]{display:none}
   #draft .dh{font-size:12px;letter-spacing:.4em;text-transform:uppercase;opacity:.75;margin-bottom:10px}
@@ -46,7 +46,36 @@
   #oTop li em{font-style:normal;opacity:.6;font-size:.9em}
   #oTop li.me{opacity:1;color:#ffd27a;background:rgba(255,210,122,.08);border-radius:4px}
   #panel .pq{font-size:11px;line-height:1.4;color:#9df;margin:0 0 8px;opacity:.9}
-  #over{background:rgba(2,5,12,.5)}
+  #over{background:rgba(2,5,12,.72)}
+  #oTopBox{background:rgba(2,6,14,.6);padding:10px 12px;border-radius:10px}
+  #arenas{display:flex;gap:14px;justify-content:center;margin-top:1.8em;pointer-events:auto}
+  .arena{width:230px;padding:12px 14px;background:rgba(6,14,30,.62);border:1px solid rgba(150,210,255,.25);border-radius:10px;color:#d8ecff;font:inherit;text-align:left;cursor:pointer}
+  .arena b{display:block;font-weight:600;font-size:15px;letter-spacing:.08em;margin-bottom:4px}
+  .arena span{display:block;font-size:12.5px;opacity:.75;line-height:1.35}
+  .arena.sel{border-color:rgba(190,235,255,.95);background:rgba(14,32,60,.8);box-shadow:0 0 18px rgba(120,200,255,.25)}
+  .arena.sel b{color:#9fe6ff}
+  .arena:hover{border-color:rgba(190,235,255,.7)}
+  .arenaHint{font-size:.8rem;opacity:.55;margin-top:.8em;letter-spacing:.04em}
+  .menu-screen{pointer-events:auto;background:rgba(2,5,12,.6);z-index:4}
+  .menu{min-width:300px;max-width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:22px 26px 18px;background:rgba(6,14,30,.9);border:1px solid rgba(150,210,255,.3);border-radius:12px;text-align:left}
+  .menu h2{font-weight:200;letter-spacing:.35em;text-transform:uppercase;font-size:1.4rem;margin:0 0 .9em;text-align:center}
+  .menu button.mb{display:block;width:100%;margin:8px 0;padding:10px 12px;background:rgba(20,40,70,.7);color:#d8ecff;border:1px solid rgba(150,210,255,.3);border-radius:8px;font:inherit;font-size:15px;letter-spacing:.08em;cursor:pointer}
+  .menu button.mb:hover,.menu button.mb:focus-visible,.menu .row:focus-within{border-color:rgba(190,235,255,.95);outline:none}
+  .menu .row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;margin:10px 0;padding:8px 10px;border:1px solid transparent;border-radius:8px;font-size:14px}
+  .menu .row input[type=range]{grid-column:1/3;width:100%}
+  .menu .row select{grid-column:1/3;width:100%;padding:6px;background:#0b1a30;color:#d8ecff;border:1px solid #357;border-radius:6px;font:inherit;font-size:13px}
+  .menu .row output{color:#9df;font-variant-numeric:tabular-nums}
+  .menu .row.chk{grid-template-columns:auto 1fr;cursor:pointer}
+  .menu .row.chk input{width:18px;height:18px;margin:0}
+  .menu .note{font-size:12px;opacity:.6;margin:.8em 0 0;text-align:center;line-height:1.4}
+  #setBtn{position:fixed;bottom:12px;right:124px;background:none;border:0;color:#d8ecff;opacity:.4;font:12px system-ui,sans-serif;letter-spacing:.1em;cursor:pointer;z-index:3}
+  #setBtn:hover{opacity:.8}
+  #panel .ft{margin:8px 0 6px;padding-top:6px;border-top:1px solid rgba(140,200,255,.2)}
+  #panel .ft table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  #panel .ft td{padding:1px 2px;text-align:right}
+  #panel .ft td:first-child{text-align:left}
+  #panel .ft tr.cur{color:#ffd27a}
+  #panel .ft .fn{font-size:11px;opacity:.7;margin:4px 0 0;line-height:1.35}
   #over h2{font-weight:200;letter-spacing:.35em;text-transform:uppercase;font-size:2rem;margin:0 0 .8em}
   #oScore{font-size:4rem;font-weight:200;font-variant-numeric:tabular-nums}
   #oStats{opacity:.8;margin:.6em 0 2em;letter-spacing:.08em}
@@ -72,7 +101,9 @@
 <div id="ui" class="screen">
   <h1 id="title"></h1>
   <p class="tag">You have no weapon. <b>Your wake is the weapon.</b><br>Still water keeps them safe. Keep it moving.</p>
-  <p id="prompt">Click or press Enter to dive<small>Aim with the pointer, click or Space to dash. Sling them into walls, into each other, or into the eye of a whirl.<br>Gamepad: left stick aims, A or right trigger dashes. T tuning, M sound.</small></p>
+  <p id="prompt">Click or press Enter to dive<small>Aim with the pointer, click or Space to dash. Sling them into walls, into each other, or into the eye of a whirl.<br>Gamepad: left stick aims, A or right trigger dashes. Esc, P or Start pauses. T tuning, M sound.</small></p>
+  <div id="arenas"></div>
+  <p class="arenaHint">Left and right arrows (or the d-pad) choose the water</p>
   <p id="msg"></p>
 </div>
 <div id="over" class="screen" hidden>
@@ -82,6 +113,26 @@
   <div id="oTopBox" hidden><h3>Top 5 on this machine</h3><ol id="oTop"></ol></div>
   <p id="again" class="keys">Click, Enter or A to dive again</p>
 </div>
+<div id="pause" class="screen menu-screen" hidden>
+  <div class="menu" role="dialog" aria-label="Paused">
+    <h2>Paused</h2>
+    <button class="mb" type="button" data-act="resume">Resume</button>
+    <button class="mb" type="button" data-act="settings">Settings</button>
+    <button class="mb" type="button" data-act="quit">Quit to title</button>
+    <p class="note">Esc, P or Start resumes. The water waits for you.</p>
+  </div>
+</div>
+<div id="settings" class="screen menu-screen" hidden>
+  <div class="menu" role="dialog" aria-label="Settings">
+    <h2>Settings</h2>
+    <label class="row"><span>Sound volume</span><output id="sVolOut"></output><input id="sVol" type="range" min="0" max="100" step="5"></label>
+    <label class="row"><span>Quality</span><output id="sQOut"></output><select id="sQ"></select></label>
+    <label class="row chk"><input id="sRed" type="checkbox"><span>Reduced shake and flashes</span></label>
+    <button class="mb" type="button" data-act="back">Back</button>
+    <p class="note" id="sNote">Kept on this machine.</p>
+  </div>
+</div>
+<button id="setBtn" type="button">settings (Esc)</button>
 <button id="mute" type="button">sound on (M)</button>
 <script type="module" src="./src/main.js"></script>
 </body>

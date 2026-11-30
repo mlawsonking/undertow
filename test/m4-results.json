@@ -1,0 +1,388 @@
+{
+  "failed": [],
+  "consoleErrors": 0,
+  "pageErrors": 0,
+  "warnings": 796,
+  "errLog": [],
+  "results": {
+    "renderer": {
+      "pass": null,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "software": true,
+      "note": "software GL (SwiftShader): frame times mean nothing here"
+    },
+    "a_cross_current_in_flow_grid": {
+      "pass": true,
+      "criteria": "every column mean > 0.6 x nominal (both ends through the grates), bank mean < 0.5 x race mean, Basin control max < 1 unit/s",
+      "minColumnMeanVx": 63.088419596354164,
+      "raceMeanVx": 66.62311503961895,
+      "race": {
+        "nominal": 70,
+        "cols": [
+          {
+            "x": 12,
+            "meanVx": 68.27163461538461,
+            "points": 13,
+            "maxAbsVy": 1.227996826171875
+          },
+          {
+            "x": 200,
+            "meanVx": 64.43622295673077,
+            "points": 13,
+            "maxAbsVy": 13.08148193359375
+          },
+          {
+            "x": 400,
+            "meanVx": 63.43256554236779,
+            "points": 13,
+            "maxAbsVy": 15.442626953125
+          },
+          {
+            "x": 600,
+            "meanVx": 68.85396634615384,
+            "points": 13,
+            "maxAbsVy": 2.553802490234375
+          },
+          {
+            "x": 800,
+            "meanVx": 70.27524038461539,
+            "points": 13,
+            "maxAbsVy": 3.1713409423828125
+          },
+          {
+            "x": 1000,
+            "meanVx": 68.30078125,
+            "points": 13,
+            "maxAbsVy": 2.247589111328125
+          },
+          {
+            "x": 1200,
+            "meanVx": 63.088419596354164,
+            "points": 12,
+            "maxAbsVy": 18.3026123046875
+          },
+          {
+            "x": 1400,
+            "meanVx": 64.63167161207933,
+            "points": 13,
+            "maxAbsVy": 15.8929443359375
+          },
+          {
+            "x": 1588,
+            "meanVx": 68.31753305288461,
+            "points": 13,
+            "maxAbsVy": 0.9199066162109375
+          }
+        ],
+        "bankMeanVx": 10.992064419685526,
+        "bankPoints": 188,
+        "stir": 5.565651148080146,
+        "calm": 0.9991474044534908,
+        "maxStress": 132.07039833068848
+      },
+      "basinMaxSpeed": 0
+    },
+    "a2_bare_current_safe": {
+      "pass": true,
+      "criteria": "no hurt events or kills, and the peak water stress anywhere stays under the damage threshold and the peak eye under the eye threshold",
+      "ticks": 600,
+      "maxActiveSeen": 4,
+      "hurtEvents": 0,
+      "kills": 0,
+      "maxStress": 167.90341138839722,
+      "maxEye": 2.2781981229782104,
+      "dmgSpeed": 200,
+      "eyeCurl": 8,
+      "calm": 0.9999975377807961
+    },
+    "b_gl_errors_1800_frames_millrace": {
+      "pass": true,
+      "glErrors": 0,
+      "frames": 1800,
+      "arena": "race",
+      "fight": {
+        "kills": {
+          "ribbon:shear": 2,
+          "drifter:flow": 4,
+          "splitter:flow": 1
+        },
+        "unmoor": 4,
+        "hurt": 283,
+        "holdHurt": 41,
+        "respawns": 0,
+        "enemies": 4,
+        "kinds": [
+          "holdfast",
+          "anchor",
+          "heavy"
+        ]
+      }
+    },
+    "c_holdfast_weakness": {
+      "pass": true,
+      "criteria": "upstream dashes kill it (cause upstream); the same number of downstream dashes: no hurt events, full hp",
+      "upstream": {
+        "dir": -1,
+        "dashes": 15,
+        "killed": true,
+        "cause": "upstream",
+        "hurtEvents": 388,
+        "minHp": 0.011041984347141189,
+        "grateHits": 0,
+        "maxX": 800.3962334123584,
+        "ticks": 571
+      },
+      "downstream": {
+        "dir": 1,
+        "dashes": 15,
+        "killed": false,
+        "cause": null,
+        "hurtEvents": 0,
+        "minHp": 4,
+        "grateHits": 34,
+        "maxX": 1556,
+        "ticks": 600
+      }
+    },
+    "d_pause_freezes_engine": {
+      "pass": true,
+      "running0": {
+        "tick": 9,
+        "dye": "815f48cd",
+        "menu": null,
+        "visible": false
+      },
+      "running1": {
+        "tick": 17,
+        "dye": "8172a951",
+        "menu": null,
+        "visible": false
+      },
+      "escA": {
+        "tick": 21,
+        "dye": "b0d16685",
+        "menu": "pause",
+        "visible": true
+      },
+      "escB": {
+        "tick": 21,
+        "dye": "b0d16685",
+        "menu": "pause",
+        "visible": true
+      },
+      "resumed": {
+        "tick": 37,
+        "dye": "45085613",
+        "menu": null,
+        "visible": false
+      },
+      "pA": {
+        "tick": 41,
+        "dye": "ffc63196",
+        "menu": "pause",
+        "visible": true
+      },
+      "pB": {
+        "tick": 41,
+        "dye": "ffc63196",
+        "menu": "pause",
+        "visible": true
+      },
+      "pResumed": {
+        "tick": 53,
+        "dye": "c129c3e5",
+        "menu": null,
+        "visible": false
+      },
+      "padA": {
+        "tick": 61,
+        "dye": "3e43a749",
+        "menu": "pause",
+        "visible": true
+      },
+      "padB": {
+        "tick": 61,
+        "dye": "3e43a749",
+        "menu": "pause",
+        "visible": true
+      },
+      "padResumed": {
+        "tick": 77,
+        "dye": "862179aa",
+        "menu": null,
+        "visible": false
+      }
+    },
+    "f_pinned_quality_holds": {
+      "pass": true,
+      "note": "injected frame times (SwiftShader frame times mean nothing)",
+      "pinnedNow": {
+        "level": 2,
+        "setting": 2
+      },
+      "liveHigh40ms": {
+        "level": 2,
+        "seconds": 30.085
+      },
+      "liveLow8ms": {
+        "level": 2,
+        "seconds": 20.085
+      },
+      "syncFeedPinned": [
+        2,
+        2
+      ],
+      "autoSameInjection": {
+        "from": 2,
+        "after1": 4,
+        "after2": 5
+      }
+    },
+    "g_panel_frame_times": {
+      "pass": true,
+      "rows": [
+        "level median p95 frames",
+        "0 full 416.6 483.3 40",
+        "1 dye 768 - - 0",
+        "2 dye 512 250.0 316.6 193",
+        "3 14 iters - - 0",
+        "4 grid 192 - - 0",
+        "5 grid 128 - - 0"
+      ],
+      "stats": [
+        {
+          "level": 0,
+          "label": "full",
+          "frames": 44,
+          "medianMs": 416.5999999999767,
+          "p95Ms": 466.69999999995343
+        },
+        {
+          "level": 1,
+          "label": "dye 768",
+          "frames": 0,
+          "medianMs": 0,
+          "p95Ms": 0
+        },
+        {
+          "level": 2,
+          "label": "dye 512",
+          "frames": 193,
+          "medianMs": 250,
+          "p95Ms": 316.60000000009313
+        },
+        {
+          "level": 3,
+          "label": "14 iters",
+          "frames": 0,
+          "medianMs": 0,
+          "p95Ms": 0
+        },
+        {
+          "level": 4,
+          "label": "grid 192",
+          "frames": 0,
+          "medianMs": 0,
+          "p95Ms": 0
+        },
+        {
+          "level": 5,
+          "label": "grid 128",
+          "frames": 0,
+          "medianMs": 0,
+          "p95Ms": 0
+        }
+      ],
+      "level": 0,
+      "note": "values are SwiftShader frame times: present, not meaningful"
+    },
+    "e_settings_persist_and_blocked_storage": {
+      "pass": true,
+      "before": {
+        "volume": 0.35,
+        "quality": 3,
+        "reduced": true,
+        "arena": "race",
+        "storageOk": true
+      },
+      "afterReload": {
+        "settings": {
+          "volume": 0.35,
+          "quality": 3,
+          "reduced": true,
+          "arena": "race",
+          "storageOk": true
+        },
+        "level": 3,
+        "selected": "race",
+        "selBtn": "race",
+        "ui": {
+          "vol": "35",
+          "q": "3",
+          "reduced": true
+        }
+      },
+      "startedIn": {
+        "mode": "play",
+        "arena": "race"
+      },
+      "blockedStorage": {
+        "settings": {
+          "volume": 0.2,
+          "quality": 1,
+          "reduced": false,
+          "arena": "basin",
+          "storageOk": false
+        },
+        "level": 1,
+        "note": "Storage is blocked here: these settings last until the page closes.",
+        "mode": "over",
+        "top5": [],
+        "tick": 121,
+        "consoleErrors": 0,
+        "pageErrors": 0
+      }
+    },
+    "g2_copy_numbers": {
+      "pass": true,
+      "granted": {
+        "note": "Copied to the clipboard.",
+        "clipboard": [
+          "<title> frame times (ms), 2026-11-30 03:47",
+          "renderer: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) (software GL: these numbers mean nothing)",
+          "canvas 960x540, dpr 1.00, quality auto (now level 0), arena basin",
+          "level 0 (dye 1024x576, 24 iters, grid 256x144): median 750.0, p95 916.5, 19 frames",
+          "level 1 (dye 768x432, 24 iters, grid 256x144): no frames",
+          "level 2 (dye 512x288, 24 iters, grid 256x144): no frames",
+          "level 3 (dye 512x288, 14 iters, grid 256x144): no frames",
+          "level 4 (dye 512x288, 12 iters, grid 192x108): no frames",
+          "level 5 (dye 512x288, 10 iters, grid 128x72): no frames",
+          "readback: 128.92 ms per tick, 23% ready without waiting"
+        ]
+      },
+      "blocked": [
+        {
+          "ok": false,
+          "note": "The clipboard is blocked here; the numbers are in the table above."
+        },
+        {
+          "ok": false,
+          "note": "The clipboard is blocked here; the numbers are in the table above."
+        },
+        {
+          "ok": false,
+          "note": "The clipboard is blocked here; the numbers are in the table above."
+        }
+      ],
+      "consoleErrorsWhenBlocked": 0,
+      "pageErrorsWhenBlocked": 0
+    },
+    "h_console_errors": {
+      "pass": true,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 796,
+      "note": "warnings are Chrome readback performance notices"
+    }
+  }
+}
