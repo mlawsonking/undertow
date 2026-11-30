@@ -2,14 +2,19 @@
 // (title attract, play, game over), HUD, sound, effects, tuning panel and test hooks.
 // Milestone 4: the arena picker on the title, the pause menu and settings card, pinned quality,
 // reduced shake and flashes, and the per-level frame-time readout on the T panel.
-import { GAME_TITLE, ARENA, SIM, DEFAULTS, FLOW, GAME, ENEMY_KINDS, UPGRADES, QUALITY, M3, M4, ARENAS, arenaById } from './config.js';
+// Milestone 5: auto-pause, full gamepad navigation with a focus ring, hit-stop on big kills, the
+// wave banner kept clear of the boss, reduced shake and flashes on every effect, and input-aware
+// control hints.
+import { GAME_TITLE, ARENA, SIM, DEFAULTS, FLOW, GAME, ENEMY, ENEMY_KINDS, UPGRADES, QUALITY, M3, M4, ARENAS, arenaById } from './config.js';
 import { initRender, clear, createDisplay } from './render.js';
 import { createFluid } from './sim.js';
 import { createState, step, placePlayer, canDash, addEnemy, sampleFlow, isBossWave, currentAt, TICK_HZ } from './engine.js';
 import { createPanel } from './panel.js';
 import { createAudio } from './audio.js';
-import { loadSettings, saveSettings, normalizeSettings } from './settings.js';
+import { loadSettings, saveSettings, normalizeSettings, SETTINGS_KEY } from './settings.js';
 import { createLoop } from './loop.js';
+import { chooseBannerSlot, bossBox, bannerRect, BANNER_SLOTS } from './banner.js';
+import { padDirection, createNavRepeat } from './padnav.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
@@ -24,6 +29,11 @@ const TOP_KEY = 'fluid-arena-top5';
 const arenaKey = (base, id) => (id === 'basin' ? base : base + '-' + id);
 const getStorage = () => window.localStorage; // reading it can throw; settings.js wraps every access
 let settings = loadSettings(getStorage);
+// M5: with nothing stored yet, follow the system's reduced-motion preference (not stored until changed)
+try {
+  let stored = null; try { stored = getStorage().getItem(SETTINGS_KEY); } catch { /* blocked */ }
+  if (!stored && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) settings.reduced = true;
+} catch { /* ignore */ }
 let selectedArena = settings.arena;
 let state = createState(1, { arena: selectedArena });
 let demo = createState(424242, { demo: true, arena: selectedArena });
@@ -34,7 +44,7 @@ const loop = createLoop(1 / TICK_HZ);
 let pendingDash = null; // { dir?, sign? } consumed by the next tick
 let pendingPick = null; // draft choice (0..2) consumed by the next tick
 let gl = null, fluid = null, draw = null, glErrorCount = 0;
-const frames = []; let lastT = 0;
+const frames = []; let lastT = 0, frameCount = 0;
 const audio = createAudio();
 
 function fail(reason) {
@@ -90,7 +100,22 @@ buildHull(GAME.hull);
 const hudCache = {};
 const setText = (id, v) => { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } };
 let bannerTimer = 0;
-function banner(text, sec = 1.6, sub = '') { const b = $('banner'); b.textContent = text; if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); } b.classList.add('show'); bannerTimer = sec; }
+function banner(text, sec = 1.6, sub = '') { const b = $('banner'); b.textContent = text; if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); } b.classList.add('show'); bannerTimer = sec; placeBanner(); }
+// M5: the banner never covers a boss: it takes the first clear slot (top, lower, middle), keeping
+// clear of the boss's keep-out box (body, warning ring, chevrons) and of the draft cards.
+let bannerSlot = 0;
+const bossOf = (s) => s.enemies.find((e) => e.kind === 'boss' || e.kind === 'holdfast') || null;
+function bannerAvoid() {
+  const avoid = [], vw = innerWidth, vh = innerHeight, boss = mode === 'play' ? bossOf(state) : null;
+  if (boss) avoid.push(bossBox(boss, vw, vh, ARENA));
+  if (!draftEl.hidden) { const r = draftEl.getBoundingClientRect(); avoid.push({ l: r.left, r: r.right, t: r.top - 8, b: r.bottom }); }
+  return avoid;
+}
+function placeBanner() {
+  const b = $('banner');
+  const slot = chooseBannerSlot({ vw: innerWidth, vh: innerHeight, w: b.offsetWidth, h: b.offsetHeight, avoid: bannerAvoid(), current: bannerSlot });
+  if (slot !== bannerSlot || !b.style.top) { bannerSlot = slot; b.style.top = (BANNER_SLOTS[slot] * 100) + '%'; }
+}
 function updateHud(dt) {
   if (mode === 'title') return;
   const p = state.player;
@@ -100,12 +125,16 @@ function updateHud(dt) {
   setText('wave', 'Wave ' + Math.max(1, state.wave.n));
   setText('score', state.score.toLocaleString('en-US'));
   setText('chain', state.chainTimer > 0 && state.chain > 1 ? 'chain x' + Math.min(state.chain, GAME.maxChain) : '');
-  if (bannerTimer > 0) { bannerTimer -= dt; if (bannerTimer <= 0) $('banner').classList.remove('show'); }
+  if (bannerTimer > 0) {
+    if (!isFrozen() && !held()) bannerTimer -= dt; // the banner waits while the game is paused
+    if (bannerTimer <= 0) $('banner').classList.remove('show'); else placeBanner();
+  }
 }
 // ---- draft cards (the offer lives in engine state; the cards only mirror it)
 const draftEl = $('draft'), cardsEl = $('cards');
 const UP = Object.fromEntries(UPGRADES.map((u) => [u.key, u]));
 const PAD_LABEL = ['X', 'Y', 'B'];
+let draftSel = -1; // M5: the card under the focus ring (gamepad d-pad or keyboard arrows), -1 none
 function syncDraft() {
   const d = mode === 'play' && state.phase === 'play' ? state.draft : null;
   const key = d ? d.wave + ':' + d.options.join() : '';
@@ -113,6 +142,8 @@ function syncDraft() {
   hudCache.draft = key;
   draftEl.hidden = !d;
   cardsEl.textContent = '';
+  draftSel = -1;
+  syncHints();
   if (!d) return;
   d.options.forEach((k, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'card'; b.dataset.i = i;
@@ -123,7 +154,14 @@ function syncDraft() {
     b.addEventListener('pointerdown', (e) => { e.stopPropagation(); audio.init(); pendingPick = i; });
     cardsEl.appendChild(b);
   });
+  if (lastInput === 'pad') moveDraftRing(0);
 }
+function moveDraftRing(d) { // d: -1 / +1 moves the ring; 0 puts it on the first card
+  const cards = [...cardsEl.children]; if (!cards.length) return;
+  draftSel = d === 0 && draftSel < 0 ? 0 : (Math.max(0, draftSel) + d + cards.length) % cards.length;
+  cards.forEach((c, i) => c.classList.toggle('pf', i === draftSel));
+}
+function takeDraftRing() { if (draftSel >= 0 && mode === 'play' && state.draft) { pendingPick = draftSel; return true; } return false; }
 function syncMute() { $('mute').textContent = audio.muted ? 'sound off (M)' : 'sound on (M)'; }
 syncMute();
 
@@ -134,7 +172,7 @@ function syncFluidTo(s) { if (fluid) { fluid.setRocks(s.rocks); fluid.setCurrent
 function newRun(seed, arena = selectedArena) {
   state = createState(seed, { arena });
   pendingDash = null; pendingPick = null; loop.reset(); overAt = -1; overShownAt = -1;
-  rings.length = 0; shake = 0; hitFlash = 0;
+  rings.length = 0; shake = 0; hitFlash = 0; HS.left = 0; HS.gap = 0;
   bannerTimer = 0; $('banner').classList.remove('show');
   for (const k in hudCache) delete hudCache[k];
   syncFluidTo(state);
@@ -215,20 +253,49 @@ function primary() { // the one "go" action outside play
   if (mode === 'over' || overAt >= 0) { if (canRestart()) restart(); return true; }
   return false;
 }
-addEventListener('pointermove', (e) => { aim = toArena(e.clientX, e.clientY); });
+// M5: the last kind of input decides the control hints shown and whether the focus ring shows
+let lastInput = 'mouse'; // 'mouse' | 'key' | 'pad'
+function setInput(kind) {
+  if (kind === lastInput) return;
+  lastInput = kind; syncHints();
+  if (kind === 'mouse') clearRing();
+}
+// ---- focus ring (M5): a visible outline on the control the keyboard or gamepad is on
+let ringEl = null;
+function clearRing() { if (ringEl) ringEl.classList.remove('pf'); ringEl = null; for (const c of cardsEl.children) c.classList.remove('pf'); }
+function ring(el) {
+  const t = el ? (el.closest('.row') || el) : null;
+  if (ringEl && ringEl !== t) ringEl.classList.remove('pf');
+  ringEl = t; if (t) t.classList.add('pf');
+}
+function focusRing(el) { if (!el) return; el.focus({ preventScroll: true }); if (lastInput !== 'mouse') ring(el); else ring(null); }
+// control hints follow the input in use (keyboard and mouse, or gamepad)
+function syncHints() {
+  const pad = lastInput === 'pad';
+  $('draftHint').textContent = pad ? 'X, Y or B, or d-pad then up' : 'keys 1, 2 or 3, or click';
+  document.body.classList.toggle('pad', pad);
+}
+syncHints();
+addEventListener('pointermove', (e) => { aim = toArena(e.clientX, e.clientY); if (e.movementX || e.movementY) setInput('mouse'); });
 addEventListener('pointerdown', (e) => {
+  setInput('mouse');
   if (primary()) return;
   if (e.button === 0) { aim = toArena(e.clientX, e.clientY); pendingDash = {}; }
 });
 const panel = createPanel(document.body, params);
 $('mute').addEventListener('pointerdown', (e) => e.stopPropagation());
-$('mute').addEventListener('click', () => { audio.init(); audio.toggleMute(); syncMute(); });
+$('mute').addEventListener('click', (e) => { audio.init(); audio.toggleMute(); syncMute(); if (e.detail > 0) e.currentTarget.blur(); });
+const isButton = (el) => !!el && el !== document.body && (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'SELECT');
 addEventListener('keydown', (e) => {
+  if (e.repeat && (e.key === 'Escape' || e.key === 'p' || e.key === 'P' || e.key === 'Enter')) { e.preventDefault(); return; } // a held key acts once
+  setInput('key');
   const esc = e.key === 'Escape', pk = e.key === 'p' || e.key === 'P';
   if (menu) { // menus own the keyboard (Tab, Enter and Space work on their controls)
     if (esc || pk) { e.preventDefault(); menuBack(); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { if (document.activeElement?.tagName !== 'SELECT') { e.preventDefault(); menuFocus(e.key === 'ArrowUp' ? -1 : 1); } }
     else if (e.key === 't' || e.key === 'T') panel.toggle();
     else if (e.key === 'm' || e.key === 'M') { audio.init(); audio.toggleMute(); syncMute(); }
+    else if (e.key === 'Tab') setTimeout(() => ring(document.activeElement), 0);
     return;
   }
   if (esc || pk) {
@@ -236,7 +303,11 @@ addEventListener('keydown', (e) => {
     else if (esc && mode === 'title') { e.preventDefault(); openSettings('title'); }
     return;
   }
-  if (mode === 'title' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { stepArena(e.key === 'ArrowLeft' ? -1 : 1); return; }
+  // a focused control on the title or the game-over screen takes Enter and Space itself (one action, not two)
+  if ((e.key === 'Enter' || e.code === 'Space') && mode !== 'play' && isButton(document.activeElement)) return;
+  if (mode === 'title' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); titleNav(e.key.slice(5).toLowerCase()); return; }
+  if (mode === 'play' && state.draft && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); moveDraftRing(e.key === 'ArrowLeft' ? -1 : 1); return; }
+  if (mode === 'play' && state.draft && (e.key === 'ArrowUp' || e.key === 'Enter') && draftSel >= 0) { e.preventDefault(); takeDraftRing(); return; }
   if (e.key === '1' || e.key === '2' || e.key === '3') { if (mode === 'play' && state.draft) pendingPick = Number(e.key) - 1; }
   else if (e.key === 'Enter') primary();
   else if (e.code === 'Space') { e.preventDefault(); if (!primary()) pendingDash = {}; }
@@ -244,21 +315,41 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'm' || e.key === 'M') { audio.init(); audio.toggleMute(); syncMute(); }
 });
 const stepArena = (d) => { const i = ARENAS.findIndex((a) => a.id === selectedArena); selectArena(ARENAS[(i + d + ARENAS.length) % ARENAS.length].id); };
+// ---- title navigation (M5): left and right pick the water (the ring follows the picked card),
+// down goes to "settings", up comes back; A or Enter on a card starts it, on "settings" opens the card.
+const arenaBtn = (id) => [...arenasEl.children].find((b) => b.dataset.id === id);
+function titleNav(dir) {
+  if (mode !== 'title' || menu) return;
+  const onSet = document.activeElement === $('setBtn');
+  if (dir === 'left' || dir === 'right') { stepArena(dir === 'left' ? -1 : 1); focusRing(arenaBtn(selectedArena)); }
+  else if (dir === 'down') focusRing($('setBtn'));
+  else if (dir === 'up' || onSet) focusRing(arenaBtn(selectedArena));
+}
+function titleActivate() {
+  const el = document.activeElement;
+  if (el === $('setBtn')) { openSettings('title'); return; }
+  if (el && el.classList && el.classList.contains('arena')) selectArena(el.dataset.id);
+  primary();
+}
 let padWasDown = false; const padPick = [false, false, false]; const padPrev = {};
-function pollPad() {
+const navRepeat = createNavRepeat();
+function pollPad(dt = 0) {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let gp = null;
   for (const p of pads || []) if (p && p.connected !== false) { gp = p; break; }
-  if (!gp) { padWasDown = false; return; }
+  if (!gp) { padWasDown = false; navRepeat.reset(); return; }
   const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, m = Math.hypot(ax, ay);
   const b = gp.buttons || [];
   const edge = (i) => { const on = !!(b[i] && b[i].pressed), was = !!padPrev[i]; padPrev[i] = on; return on && !was; };
-  const start9 = edge(9), a0 = edge(0), b1 = edge(1), up = edge(12), dn = edge(13), lf = edge(14), rt = edge(15);
+  const start9 = edge(9), a0 = edge(0), b1 = edge(1);
   const down = !!((b[0] && b[0].pressed) || (b[7] && (b[7].pressed || b[7].value > 0.5)));
-  if (menu) { // Start or B backs out, the d-pad moves and adjusts, A activates
+  if (b.some((x) => x && x.pressed) || m > 0.5) setInput('pad');
+  const inMenus = !!menu || mode === 'title';
+  const dir = navRepeat.update(padDirection(gp, inMenus), dt); // menus and title: d-pad or stick; play: d-pad only
+  if (menu) { // Start or B backs out, the d-pad or stick moves and adjusts, A activates
     if (start9 || b1) menuBack();
-    else if (up || dn) menuFocus(up ? -1 : 1);
-    else if (lf || rt) menuAdjust(lf ? -1 : 1);
+    else if (dir === 'up' || dir === 'down') menuFocus(dir === 'up' ? -1 : 1);
+    else if (dir === 'left' || dir === 'right') menuAdjust(dir === 'left' ? -1 : 1);
     else if (a0) menuActivate();
     padWasDown = down; [2, 3, 1].forEach((bi, i) => { padPick[i] = !!(b[bi] && b[bi].pressed); });
     return;
@@ -267,10 +358,15 @@ function pollPad() {
     if (mode === 'play' && openPause()) { padWasDown = down; return; }
     if (mode !== 'play') { primary(); padWasDown = down; return; }
   }
-  if (mode === 'title' && (lf || rt)) stepArena(lf ? -1 : 1);
+  if (mode === 'title') {
+    if (dir) titleNav(dir);
+    if (a0) { titleActivate(); padWasDown = down; return; }
+  }
   if (m > 0.25) aim = { x: state.player.x + (ax / m) * 400, y: state.player.y + (ay / m) * 400 };
-  // draft: X, Y, B pick the left, middle and right card (face-button positions)
+  // draft: X, Y, B pick the left, middle and right card (face-button positions); the d-pad moves the
+  // ring across the cards and up takes the ringed one
   [2, 3, 1].forEach((bi, i) => { const on = !!(b[bi] && b[bi].pressed); if (on && !padPick[i] && mode === 'play' && state.draft) pendingPick = i; padPick[i] = on; });
+  if (mode === 'play' && state.draft && dir) { if (dir === 'left' || dir === 'right') moveDraftRing(dir === 'left' ? -1 : 1); else if (dir === 'up') { if (draftSel < 0) moveDraftRing(0); else takeDraftRing(); } }
   if (down && !padWasDown && !primary()) pendingDash = m > 0.25 ? { dir: { x: ax / m, y: ay / m } } : {};
   padWasDown = down;
 }
@@ -294,16 +390,32 @@ function autopilot(s) {
 const KIND_COL = { drifter: [0.55, 0.95, 0.25], heavy: [1.0, 0.42, 0.1], splitter: [0.95, 0.22, 0.85],
   ribbon: [0.25, 0.5, 1.0], anchor: [0.1, 0.95, 0.7], boss: [1.0, 0.15, 0.25], holdfast: [1.0, 0.6, 0.1] };
 const RING_HIT = 7, RING_WHITE = 8, WARN_COL = 9, WARN_HOLD = 10, WARN_KIND = 7, RING_KIND = 8;
-const rings = []; let shake = 0, hitFlash = 0, hurtSoundTick = 0;
+const rings = []; let shake = 0, hitFlash = 0, hurtSoundTick = 0, dashCount = 0;
+// ---- M5 hit-stop: big kills hold the picture for 40 to 90 ms, scaled by size (a boss plate 70 ms).
+// Render and timing only: while held the loop runs no ticks and keeps no backlog, so the engine runs
+// exactly the same ticks, just later. Off under reduced shake and flashes. A small hold right after
+// another is skipped, so a chain of splitters does not stutter; a bigger one replaces a smaller.
+const HITSTOP = { minMs: 40, maxMs: 90, perUnit: 1.6, baseR: 14, plateMs: 70, gapMs: 220 };
+const BIG_KILL = new Set(['splitter', 'anchor', 'heavy', 'boss', 'holdfast']);
+const hitStopMs = (kind) => Math.round(Math.min(HITSTOP.maxMs, Math.max(HITSTOP.minMs, HITSTOP.minMs + HITSTOP.perUnit * (ENEMY[kind].r - HITSTOP.baseR))));
+const HS = { left: 0, gap: 0, override: null, holds: 0, skipped: 0, heldMs: 0, heldFrames: 0, log: [] };
+const hitStopEnabled = () => (HS.override != null ? HS.override : !settings.reduced);
+const held = () => HS.left > 0;
+function hitStop(ms, kind, tick) {
+  if (!hitStopEnabled() || mode !== 'play') return;
+  if (ms <= HS.left || (HS.gap > 0 && ms < HITSTOP.maxMs)) { HS.skipped++; return; }
+  HS.left = ms; HS.holds++;
+  HS.log.push({ tick, kind, ms }); if (HS.log.length > 200) HS.log.shift();
+}
 function handleEvents(s, fx, loud) {
   for (const ev of s.events) {
-    if (ev.type === 'dash') { if (loud) audio.dash(); }
+    if (ev.type === 'dash') { if (loud) { audio.dash(); dashCount++; } }
     else if (ev.type === 'kill') {
       const big = ev.kind === 'boss' || ev.kind === 'holdfast' ? 4 : ev.kind === 'heavy' ? 1.8 : ev.kind === 'splitter' || ev.kind === 'anchor' ? 1.3 : 1;
       if (fx.bursts.length < 8) fx.bursts.push({ x: ev.x, y: ev.y, r: 40 * big, col: KIND_COL[ev.kind].map((c) => c * 0.9), seed: (ev.id * 2.17) % 6.283 });
       rings.push({ x: ev.x, y: ev.y, r: 14 * big, col: ENEMY_KINDS.indexOf(ev.kind), t: 0, life: 0.55 });
       shake = Math.max(shake, 4 * big);
-      if (loud) audio.kill(ev.kind, ev.chain);
+      if (loud) { audio.kill(ev.kind, ev.chain); if (BIG_KILL.has(ev.kind)) hitStop(hitStopMs(ev.kind), ev.kind, s.tick); }
     } else if (ev.type === 'hurt') {
       if (loud && s.tick - hurtSoundTick > 5) { hurtSoundTick = s.tick; audio.hurt(); }
     } else if (ev.type === 'hit') {
@@ -312,8 +424,8 @@ function handleEvents(s, fx, loud) {
       if (loud) audio.hit();
     } else if (ev.type === 'waveStart') {
       if (loud) { const A = arenaById(s.arenaId); if (ev.boss) banner('Wave ' + ev.n + ' · ' + A.bossName, 4.5, A.bossHint); else banner('Wave ' + ev.n); audio.waveStart(); }
-    } else if (ev.type === 'waveClear') { if (loud) { banner('Wave ' + ev.n + ' cleared', 1.6, 'Choose an upgrade: 1, 2 or 3'); audio.waveClear(); } rings.push({ x: s.player.x, y: s.player.y, r: 40, col: RING_WHITE, t: 0, life: 0.9 }); }
-    else if (ev.type === 'plate') { shake = Math.max(shake, 14); rings.push({ x: ev.x, y: ev.y, r: 40, col: 5, t: 0, life: 0.7 }); if (fx.bursts.length < 8) fx.bursts.push({ x: ev.x, y: ev.y, r: 60, col: KIND_COL.boss, seed: ev.plates }); if (loud) audio.plate(); }
+    } else if (ev.type === 'waveClear') { if (loud) { banner('Wave ' + ev.n + ' cleared', 1.6); audio.waveClear(); } rings.push({ x: s.player.x, y: s.player.y, r: 40, col: RING_WHITE, t: 0, life: 0.9 }); }
+    else if (ev.type === 'plate') { shake = Math.max(shake, 14); rings.push({ x: ev.x, y: ev.y, r: 40, col: 5, t: 0, life: 0.7 }); if (fx.bursts.length < 8) fx.bursts.push({ x: ev.x, y: ev.y, r: 60, col: KIND_COL.boss, seed: ev.plates }); if (loud) { audio.plate(); hitStop(HITSTOP.plateMs, 'plate', s.tick); } }
     else if (ev.type === 'unmoor') { rings.push({ x: ev.x, y: ev.y, r: 18, col: 4, t: 0, life: 0.45 }); if (loud) audio.unmoor(); }
     else if (ev.type === 'draft') { if (loud) audio.draft(); }
     else if (ev.type === 'pick') { if (loud) { banner(UP[ev.key].name, 1.4); audio.pick(); } }
@@ -342,6 +454,7 @@ function tick() {
   const s = title ? demo : state;
   let input;
   if (title) input = autopilot(s);
+  else if (script) input = script(s); // test hook: scripted per-tick input (M5 hit-stop determinism check)
   else {
     input = { aimX: aim.x, aimY: aim.y };
     if (pendingDash) {
@@ -355,6 +468,7 @@ function tick() {
   fluid.setRocks(s.rocks);
   if (fluid.setCurrent(s.current)) fluid.reset(); // safety: the fluid always matches the arena being run
   step(s, input, params, flow);
+  if (trace && !title) trace.push(stateHash(s));
   const fx = { bursts: [], dots: [] };
   handleEvents(s, fx, !title);
   if (!title && s.tick % 4 === 0) audio.whirl(s.flowStats.maxEye / 22);
@@ -362,12 +476,21 @@ function tick() {
   fluid.requestFlow();
 }
 
+// test hooks (M5): scripted input and a per-tick state hash trace
+let script = null, trace = null;
+function stateHash(s) { // FNV-1a over the engine state as JSON
+  const j = JSON.stringify(s); let h = 0x811c9dc5;
+  for (let i = 0; i < j.length; i++) { h ^= j.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
 const sprites = [];
+let lastView = null;
 function render(dt = 0) {
   const s = mode === 'title' ? demo : state;
   sprites.length = 0;
   const warnT = Math.max(1, Math.round(GAME.warn * TICK_HZ));
-  const fl = settings.reduced ? 0.3 : 1, frozen = isFrozen();
+  const red = !!settings.reduced, fl = red ? 0.3 : 1, frozen = isFrozen() || held();
   for (const e of mode === 'over' ? [] : s.enemies) { // game over: the table, not the fight
     if (e.warn > 0) {
       const big = e.kind === 'boss' || e.kind === 'holdfast';
@@ -375,7 +498,7 @@ function render(dt = 0) {
       sprites.push([e.x, e.y, e.r, WARN_KIND, 1 - e.warn / wt, e.kind === 'boss' ? 5 : e.kind === 'holdfast' ? WARN_HOLD : WARN_COL, 0, 0]); continue;
     }
     const ang = e.kind === 'anchor' ? (e.anchored ? 1 : 0) : e.kind === 'holdfast' ? Math.PI : Math.atan2(e.vy, e.vx);
-    const wob = e.kind === 'boss' ? (e.immune > 0 ? 1 : 0) : Math.min(1, e.dmgRate / 1.5);
+    const wob = e.kind === 'boss' ? (e.immune > 0 ? 1 : 0) : Math.min(1, e.dmgRate / 1.5); // reduced: the shader keeps the glow, drops the shape jitter
     sprites.push([e.x, e.y, e.r, ENEMY_KINDS.indexOf(e.kind), e.hp / e.maxHp, e.flash / 8 * fl, wob, ang]);
   }
   for (let i = rings.length - 1; i >= 0; i--) {
@@ -383,16 +506,17 @@ function render(dt = 0) {
     if (g.t >= g.life) { rings.splice(i, 1); continue; }
     sprites.push([g.x, g.y, g.r, RING_KIND, g.t / g.life, g.col, 0, 0]);
   }
-  shake *= Math.exp(-dt * 9); hitFlash *= Math.exp(-dt * 4);
-  const sk = settings.reduced || frozen ? 0 : shake;
+  if (!frozen || held()) { shake *= Math.exp(-dt * 9); hitFlash *= Math.exp(-dt * 4); }
+  const sk = red || isFrozen() ? 0 : shake; // a hit-stop keeps the shake (the hold is the punch); a pause does not
   const sh = sk > 0.3 ? [(Math.random() * 2 - 1) * sk, (Math.random() * 2 - 1) * sk] : [0, 0];
   const p = s.player;
-  draw(fluid, {
+  lastView = {
     player: p, playerOn: s.phase === 'play', ready: canDash(s), blink: p.invuln > 0,
     calm: s.calm, hit: hitFlash * fl, shake: sh, time: now, sprites,
     rocks: s.rocks, rockGlow: s.enemies.some((e) => e.kind === 'boss') ? 1 : 0,
-    pulse: settings.reduced ? 0 : 1, grate: !!s.current,
-  });
+    pulse: red ? 0 : 1, grate: !!s.current, reduced: red ? 1 : 0, shakeAmp: red ? 0 : shake, // shakeAmp: asked for before a pause freezes it
+  };
+  draw(fluid, lastView);
   for (let i = 0; i < 16; i++) { if (gl.getError() === gl.NO_ERROR) break; glErrorCount++; }
 }
 
@@ -518,29 +642,39 @@ for (const el of [pauseEl, setEl, $('setBtn')]) el.addEventListener('pointerdown
 function openPause() {
   if (mode !== 'play' || menu || overAt >= 0 || state.phase !== 'play') return false;
   menu = 'pause'; pendingDash = null; pendingPick = null;
-  pauseEl.hidden = false; audio.whirl(0);
-  pauseEl.querySelector('[data-act=resume]').focus({ preventScroll: true });
+  pauseEl.hidden = false; audio.whirl(0); HS.left = 0;
+  focusRing(pauseEl.querySelector('[data-act=resume]'));
   return true;
 }
+// M5 auto-pause: the tab hidden or the window losing focus during play opens the pause menu (never on
+// the title, during the beat before game over, or on the game-over screen: openPause refuses those).
+let autoPauses = 0;
+function autoPause() { if (openPause()) autoPauses++; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+addEventListener('blur', (e) => { if (e.target === window) autoPause(); });
 function openSettings(from) {
   if (menu === 'settings') return;
   settingsFrom = from; menu = 'settings';
   pauseEl.hidden = true; setEl.hidden = false; syncSettingsCard();
-  $('sVol').focus({ preventScroll: true });
+  focusRing($('sVol'));
 }
 function closeMenus() {
+  const from = menu === 'settings' ? settingsFrom : null;
   menu = null; settingsFrom = null; pauseEl.hidden = true; setEl.hidden = true; loop.reset();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  clearRing();
+  // back on the title from the settings card: the ring returns to "settings"
+  if (from === 'title' && mode === 'title' && lastInput !== 'mouse') focusRing($('setBtn'));
 }
 function menuBack() {
-  if (menu === 'settings' && settingsFrom === 'pause') { setEl.hidden = true; menu = 'pause'; settingsFrom = null; pauseEl.hidden = false; pauseEl.querySelector('[data-act=settings]').focus({ preventScroll: true }); }
+  if (menu === 'settings' && settingsFrom === 'pause') { setEl.hidden = true; menu = 'pause'; settingsFrom = null; pauseEl.hidden = false; focusRing(pauseEl.querySelector('[data-act=settings]')); }
   else closeMenus();
 }
 const menuItems = () => [...(menu === 'pause' ? pauseEl : setEl).querySelectorAll('button, input, select')];
 function menuFocus(d) {
   const items = menuItems(); if (!items.length) return;
   const i = items.indexOf(document.activeElement);
-  items[(i + d + items.length) % items.length].focus({ preventScroll: true });
+  focusRing(items[i < 0 ? 0 : (i + d + items.length) % items.length]);
 }
 function menuAdjust(d) {
   const el = document.activeElement;
@@ -549,15 +683,15 @@ function menuAdjust(d) {
 }
 function menuActivate() {
   const el = document.activeElement;
-  if (el && menuItems().includes(el) && (el.tagName === 'BUTTON' || el.type === 'checkbox')) el.click();
-  else if (menu === 'pause') closeMenus();
+  if (el && menuItems().includes(el)) { if (el.tagName === 'BUTTON' || el.type === 'checkbox') el.click(); else ring(el); }
+  else menuFocus(0); // nothing focused: put the ring on the first control (do not act blind)
 }
 pauseEl.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'resume') closeMenus(); else if (act === 'settings') openSettings('pause'); else if (act === 'quit') toTitle();
 });
 setEl.querySelector('[data-act=back]').addEventListener('click', () => menuBack());
-$('setBtn').addEventListener('click', () => { if (mode === 'title' && !menu) openSettings('title'); });
+$('setBtn').addEventListener('click', (e) => { if (mode === 'title' && !menu) openSettings('title'); if (e.detail > 0) setInput('mouse'); });
 // quality options: automatic, or pinned to a level
 const sQ = $('sQ');
 { const o = document.createElement('option'); o.value = 'auto'; o.textContent = 'Automatic'; sQ.appendChild(o); }
@@ -573,7 +707,9 @@ function syncSettingsCard() {
 function applySettings() { audio.setVolume(settings.volume); applyQualitySetting(); }
 $('sVol').addEventListener('input', () => { settings.volume = Number($('sVol').value) / 100; applySettings(); storeSettings(); syncSettingsCard(); audio.init(); audio.pick(); });
 sQ.addEventListener('change', () => { settings = normalizeSettings({ ...settings, quality: sQ.value === 'auto' ? 'auto' : Number(sQ.value) }); applySettings(); storeSettings(); syncSettingsCard(); });
-$('sRed').addEventListener('change', () => { settings.reduced = $('sRed').checked; storeSettings(); });
+$('sRed').addEventListener('change', () => { settings.reduced = $('sRed').checked; storeSettings(); applyReduced(); });
+function applyReduced() { document.body.classList.toggle('reduced', !!settings.reduced); if (settings.reduced) HS.left = 0; }
+applyReduced();
 applySettings();
 
 let lastFlow = null;
@@ -587,12 +723,22 @@ function frame(t) {
     if (ms < 1000 && !document.hidden && !frozenNow) recordFrame(ms); // slow machines still report; only >1 s hitches are dropped
   }
   const dt = lastT ? Math.min((t - lastT) / 1000, 0.1) : 0;
-  lastT = t; now += dt;
-  pollPad();
-  const n = loop.advance(dt, frozenNow); // paused: no ticks, so neither the engine nor the fluid moves
-  for (let i = 0; i < n; i++) tick();
+  lastT = t; frameCount++;
+  pollPad(dt);
+  let n;
+  if (held() && !frozenNow) { // hit-stop: this frame is held; no ticks and no backlog (the game runs later, not faster)
+    HS.left -= dt * 1000; HS.heldMs += dt * 1000; HS.heldFrames++;
+    if (HS.left <= 0) { HS.left = 0; HS.gap = HITSTOP.gapMs; }
+    loop.reset(); n = 0;
+  } else {
+    now += dt;
+    if (HS.gap > 0) HS.gap -= dt * 1000;
+    n = loop.advance(dt, frozenNow); // paused: no ticks, so neither the engine nor the fluid moves
+  }
+  for (let i = 0; i < n; i++) { tick(); if (held()) { loop.reset(); break; } } // a hold starts at once
   if (overAt >= 0 && mode === 'play' && now - overAt > 1.1) showOver();
   updateHud(dt);
+  if (document.body.classList.contains('menu-open') !== !!menu) document.body.classList.toggle('menu-open', !!menu); // the banner hides under menus
   syncPanelStatus(dt);
   render(dt);
   requestAnimationFrame(frame);
@@ -685,4 +831,34 @@ window.__game = {
   copyNumbers() { return copyNumbers(); },
   get liveTick() { return state.tick; },
   get demoTick() { return demo.tick; },
+  // ---- Milestone 5 hooks
+  get frameCount() { return frameCount; },
+  get dashCount() { return dashCount; },
+  get autoPauses() { return autoPauses; },
+  get lastInput() { return lastInput; },
+  // Scripted per-tick input for live play: fn(state) -> input (null to stop). Trace: per-tick state hashes.
+  setScript(fn) { script = typeof fn === 'function' ? fn : null; },
+  traceStart() { trace = []; },
+  traceStop() { const t = trace || []; trace = null; return t; },
+  stateHash() { return stateHash(state); },
+  // Hit-stop: on (true), off (false), or follow the setting (null); info and a reset of the counters.
+  setHitStop(on) { HS.override = on == null ? null : !!on; },
+  hitStop() { return { enabled: hitStopEnabled(), left: HS.left, holds: HS.holds, skipped: HS.skipped, heldMs: HS.heldMs, heldFrames: HS.heldFrames, log: HS.log.slice(),
+    table: Object.fromEntries([...BIG_KILL].map((k) => [k, hitStopMs(k)]).concat([['plate', HITSTOP.plateMs]])) }; },
+  resetHitStop() { Object.assign(HS, { left: 0, gap: 0, holds: 0, skipped: 0, heldMs: 0, heldFrames: 0, log: [] }); },
+  // The banner's rectangle and the boss's keep-out box, in viewport pixels (placement is recomputed first).
+  bannerInfo() {
+    const b = $('banner'); placeBanner();
+    const r = b.getBoundingClientRect(), boss = bossOf(state);
+    return { shown: b.classList.contains('show') && bannerTimer > 0, slot: bannerSlot, text: b.textContent,
+      rect: { l: r.left, r: r.right, t: r.top, b: r.bottom }, boss: boss ? { kind: boss.kind, x: boss.x, y: boss.y, r: boss.r, warn: boss.warn, box: bossBox(boss, innerWidth, innerHeight, ARENA) } : null,
+      draft: draftEl.hidden ? null : (() => { const d = draftEl.getBoundingClientRect(); return { l: d.left, r: d.right, t: d.top, b: d.bottom }; })(), timer: bannerTimer };
+  },
+  // What the last drawn frame asked for (effects check under reduced shake and flashes).
+  lastView() { if (!lastView) return null; const v = lastView; return { shake: v.shake.slice(), shakeAmp: v.shakeAmp, hit: v.hit, blink: v.blink, pulse: v.pulse, reduced: v.reduced,
+    flashMax: Math.max(0, ...v.sprites.filter((x) => x[3] < 7).map((x) => x[5])) }; },
+  setReduced(on) { settings.reduced = !!on; applyReduced(); syncSettingsCard(); },
+  get focusRing() { const el = document.querySelector('.pf'); if (!el) return null; const cs = getComputedStyle(el);
+    return { id: el.id || el.dataset.id || el.dataset.act || el.dataset.i || el.className, text: el.textContent.trim().slice(0, 40), outline: cs.outlineStyle + ' ' + cs.outlineWidth, active: document.activeElement?.id || document.activeElement?.dataset?.id || document.activeElement?.dataset?.act || null }; },
+  get draftRing() { return draftSel; },
 };

@@ -118,7 +118,7 @@ export const QUALITY = {
 export const ARENAS = [
   { id: 'basin', name: 'Still Basin', blurb: 'Still water. Every current is one you made.', boss: 'boss', bossName: 'the Maw',
     bossHint: 'Only a crash into a rock breaks its plates' },
-  { id: 'race', name: 'The Millrace', blurb: 'A steady current runs through. Ride it, or fight it.', boss: 'holdfast', bossName: 'the Holdfast',
+  { id: 'race', name: 'Millrace', blurb: 'A steady current runs through. Ride it, or fight it.', boss: 'holdfast', bossName: 'the Holdfast',
     bossHint: 'Only water running against the current hurts it',
     current: { u: 70, y0: 450, core: 150, edge: 230, floor: 0.12 },
     playerCarry: 0.6,      // fraction of the local current that carries the player's body

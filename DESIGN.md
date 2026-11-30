@@ -70,6 +70,33 @@ Scope and gates: `MILESTONE-4.md` (DECISIONS.md items 34 to 36). The Basin (the 
 - **Frame-time readout** (T panel): measured frame times are recorded per quality level (up to 6,000 each; frames while paused, hidden, over 250 ms, or right after a level change are left out) and shown as median and 95th percentile with frame counts. "Copy numbers" puts a short text summary on the clipboard (renderer, canvas size, quality setting, the per-level numbers, readback cost); a blocked or missing clipboard shows a note instead, with no error. On software GL the panel says the numbers mean nothing.
 - **Small fixes.** The banner subtitle sits on a dark pill (it was hard to read over bright dye). The game-over screen no longer draws the enemies and has a darker backdrop and a panel behind the top 5.
 
+## Milestone 5: polish
+
+Scope and gates: `MILESTONE-5.md` (DECISIONS.md items 43 to 45). The engine is not changed (the Basin and Millrace fingerprints stand); everything below is in the render, input, sound and page layers.
+
+- **Auto-pause.** A `visibilitychange` to hidden or a window `blur` during play opens the pause menu (and drops any hit-stop). It goes through the same `openPause()` as Esc, so it never fires on the title, in the beat between the last hull pip and the game-over screen, or on the game-over screen. Regaining focus does not resume: the player does.
+- **Gamepad navigation** (`src/padnav.js`). The d-pad and the left stick (radial dead zone 0.5) give one direction; holding it repeats after 0.38 s, then every 0.11 s. Title: left/right pick the water (the ring follows the picked card), down goes to "settings", up comes back, A starts the ringed arena or opens the card, Start starts. Pause menu and settings card: up/down move, left/right change the volume slider and the quality choice, A presses buttons and ticks the checkbox, B or Start backs out. Draft: X, Y, B still take the left, middle and right card; the d-pad moves a ring across the cards and up takes the ringed one (the stick keeps aiming and A keeps dashing, since the fight goes on). Keyboard mirrors it (arrows on the title and in menus; left/right and up or Enter in the draft). The focus ring is a 2 px amber outline (`.pf`), shown for pad and keyboard and cleared by the mouse. Control hints follow the last input (the draft header reads "keys 1, 2 or 3, or click" or "X, Y or B, or d-pad then up").
+- **Hit-stop.** A kill of a splitter (40 ms), anchor (42), heavy (48), Holdfast (88) or Maw (90), and a Maw plate (70), hold the picture: 40 ms plus 1.6 ms per unit of radius above 14, capped at 90. While held the fixed-step loop runs no ticks and keeps no backlog, so the engine runs the same ticks later (checked: identical per-tick state hashes with it on, off and under reduced). The shake keeps going through a hold; rings, the banner timer and shader time wait. A smaller hold within 220 ms of the last one is skipped, so a chain of splitters does not stutter. Off under reduced shake and flashes.
+- **Banner placement** (`src/banner.js`). The banner is a centred box; it tries three slots (13%, 66%, 40% of the height), keeping the current one while it is clear, and avoids the boss's keep-out box (2.6 boss radii: body, halo, the spawn warning ring and the Holdfast's chevrons, plus 12 px) and the open draft cards. It is re-placed every frame while shown, and its timer waits while the game is paused.
+- **Reduced shake and flashes**, every effect and its reduced form:
+  | Effect | Full | Reduced |
+  | --- | --- | --- |
+  | Screen shake (kills, hull hit, plate, game over) | on | off |
+  | Hit-stop on big kills | 40 to 90 ms | off |
+  | Red rim on a hull hit | full | 30% |
+  | White flash on a hurt enemy | full | 30% |
+  | Player blink while invulnerable | 6 Hz strobe | steady dim |
+  | Kill and hit shock rings | bright centre and ring | no centre, ring at 55% |
+  | Hurt wobble on enemies in rough water | shape jitter and glow | glow only |
+  | Maw eye, anchor eye, Holdfast chevron pulses | pulsing | steady (chevrons still drift) |
+  | Rock rims while the Maw lives | pulsing orange | steady orange |
+  | Title prompt | slow pulse | steady |
+  | Kill dye bursts, spawn warning rings, calm vignette, streamers, dash glow, banner fade | unchanged: painting and information, not shake or flash | unchanged |
+  With nothing stored yet, the setting follows the system's `prefers-reduced-motion`.
+- **Sound levels.** The volume and mute gain now sits after the compressor (sounds, a 0.7 trim, the compressor, then volume), so the setting scales every sound exactly; at 100% nothing changed. Trims, from offline renders: kill thump for the heavy 0.5 -> 0.16 and the bosses 0.5 -> 0.2 (the Holdfast now gets the Maw's thump and its own pitch), anchor torn loose x2.1, draft chime x1.3, pick x2.3, wave start x0.7, wave cleared x0.85, the hurt tick x1.8, the whirl hum 0.16 -> 0.1. Kills now sit within 6 dB of each other and the chimes within 3 dB; the table is in `test/m5-results.json`.
+- **Words.** The second arena is "Millrace" everywhere (it was "The Millrace" on its card and top 5, next to "Still Basin"). Title "Click, Enter or A to dive" matches game over's "Click, Enter or A to dive again"; the arena hint names the arrows, d-pad and stick; the pause note lists B; the settings card says "Esc or B goes back"; "Wave n cleared" no longer repeats the draft's own header. The volume slider and checkbox use the game's blue instead of the browser's.
+- **Input that acted twice, fixed.** Enter or Space on a focused title button no longer also starts the selected arena (the focused card or "settings" acts alone); a mouse click on "sound" or "settings" no longer leaves them focused for Enter; held Esc, P or Enter act once; A with nothing focused in a menu now puts the ring on the first control instead of closing the pause menu.
+
 ## Visual direction
 
 Dark deep-water backdrop, saturated glowing dye that streaks, folds and fades; bloom-like glow, no outlines. Enemies read as small bright bodies in the flow. Abstract and original; no borrowed art.
@@ -96,4 +123,5 @@ Still open:
 - Milestone 2 choices (overrulable): dashing through enemies is safe; hull of 4; a title attract mode where a bot plays behind the title.
 - Vortex side (Milestone 1 choice, overrulable): the whirl spins the way you turned into the dash, i.e. the sign of cross(velocity before the dash, dash direction); from rest or a near-straight dash (|sin| < 0.2) it alternates from the previous dash. Is that plannable enough, or should it always alternate / be chosen by a button?
 - Milestone 3 choices (overrulable): rocks vary per run, not per wave; the boss's only weakness is a rock crash; the draft never pauses the game and an unpicked offer stays open; the quality scaler ignores measured frame times on software GL.
+- Milestone 5 choices (overrulable): hit-stop lengths (40 to 90 ms); the draft is taken with the d-pad (move, then up) as well as X, Y, B, because A is the dash; auto-pause does not auto-resume.
 - Milestone 4 choices (overrulable): the current runs left to right only; the player is carried at 60% of it; the second arena keeps the same wave mix as the first apart from its boss; the pause menu's quit drops the run without recording it.

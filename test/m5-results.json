@@ -1,0 +1,2058 @@
+{
+  "failed": [],
+  "consoleErrors": 0,
+  "pageErrors": 0,
+  "warnings": 1393,
+  "errLog": [],
+  "results": {
+    "a_autopause": {
+      "pass": true,
+      "title": {
+        "mode": "title",
+        "menu": null,
+        "tick": 0,
+        "visible": false,
+        "autoPauses": 0
+      },
+      "run0": {
+        "mode": "play",
+        "menu": null,
+        "tick": 26,
+        "visible": false,
+        "autoPauses": 0
+      },
+      "hiddenA": {
+        "mode": "play",
+        "menu": "pause",
+        "tick": 30,
+        "visible": true,
+        "autoPauses": 1
+      },
+      "hiddenB": {
+        "mode": "play",
+        "menu": "pause",
+        "tick": 30,
+        "visible": true,
+        "autoPauses": 1
+      },
+      "resumed1": {
+        "mode": "play",
+        "menu": null,
+        "tick": 59,
+        "visible": false,
+        "autoPauses": 1
+      },
+      "blurA": {
+        "mode": "play",
+        "menu": "pause",
+        "tick": 63,
+        "visible": true,
+        "autoPauses": 2
+      },
+      "blurB": {
+        "mode": "play",
+        "menu": "pause",
+        "tick": 63,
+        "visible": true,
+        "autoPauses": 2
+      },
+      "resumed2": {
+        "mode": "play",
+        "menu": null,
+        "tick": 84,
+        "visible": false,
+        "autoPauses": 2
+      },
+      "beat": {
+        "phase": "over",
+        "mode": "play",
+        "menu": null
+      },
+      "over": {
+        "mode": "over",
+        "menu": null,
+        "tick": 168,
+        "visible": false,
+        "autoPauses": 2
+      }
+    },
+    "b_gamepad_navigation": {
+      "pass": true,
+      "steps": [
+        {
+          "step": "title: d-pad right picks the Millrace, ring on its card",
+          "pass": true,
+          "ring": "race (solid 2px)",
+          "mode": "title",
+          "menu": null,
+          "arena": "race",
+          "vol": 0.5,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "title: stick left picks the Basin",
+          "pass": true,
+          "ring": "basin (solid 2px)",
+          "mode": "title",
+          "menu": null,
+          "arena": "basin",
+          "vol": 0.5,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "title: stick nudge inside the dead zone does nothing",
+          "pass": true,
+          "ring": "basin (solid 2px)",
+          "mode": "title",
+          "menu": null,
+          "arena": "basin",
+          "vol": 0.5,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "title: down puts the ring on \"settings\"",
+          "pass": true,
+          "ring": "setBtn (solid 2px)",
+          "mode": "title",
+          "menu": null,
+          "arena": "basin",
+          "vol": 0.5,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "title: A on \"settings\" opens the card, ring on volume",
+          "pass": true,
+          "ring": "row pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0.5,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: right raises the volume one step",
+          "pass": true,
+          "ring": "row pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0.55,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: holding left repeats (at least 3 steps)",
+          "pass": true,
+          "ring": "row pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false,
+          "stepsFromOneHold": 11
+        },
+        {
+          "step": "settings: down to quality",
+          "pass": true,
+          "ring": "row pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: right pins quality to level 0",
+          "pass": true,
+          "ring": "row pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": 0,
+          "reduced": false
+        },
+        {
+          "step": "settings: left back to automatic",
+          "pass": true,
+          "ring": "row pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: down to the checkbox",
+          "pass": true,
+          "ring": "row chk pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: A ticks reduced shake and flashes",
+          "pass": true,
+          "ring": "row chk pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": true
+        },
+        {
+          "step": "settings: A unticks it",
+          "pass": true,
+          "ring": "row chk pf (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: down to Back",
+          "pass": true,
+          "ring": "back (solid 2px)",
+          "mode": "title",
+          "menu": "settings",
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: A on Back returns to the title, ring on \"settings\"",
+          "pass": true,
+          "ring": "setBtn (solid 2px)",
+          "mode": "title",
+          "menu": null,
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "title: up returns the ring to the picked card",
+          "pass": true,
+          "ring": "basin (solid 2px)",
+          "mode": "title",
+          "menu": null,
+          "arena": "basin",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "title: A on the Millrace card starts the Millrace",
+          "pass": true,
+          "ring": null,
+          "mode": "play",
+          "menu": null,
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "play: Start opens the pause menu, ring on Resume",
+          "pass": true,
+          "ring": "resume (solid 2px)",
+          "mode": "play",
+          "menu": "pause",
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "pause: down to Settings",
+          "pass": true,
+          "ring": "settings (solid 2px)",
+          "mode": "play",
+          "menu": "pause",
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "pause: A opens the settings card",
+          "pass": true,
+          "ring": "row pf (solid 2px)",
+          "mode": "play",
+          "menu": "settings",
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "settings: B goes back to the pause menu, ring on Settings",
+          "pass": true,
+          "ring": "settings (solid 2px)",
+          "mode": "play",
+          "menu": "pause",
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "pause: down to Quit to title",
+          "pass": true,
+          "ring": "quit (solid 2px)",
+          "mode": "play",
+          "menu": "pause",
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "pause: up twice to Resume",
+          "pass": true,
+          "ring": "resume (solid 2px)",
+          "mode": "play",
+          "menu": "pause",
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false
+        },
+        {
+          "step": "pause: A on Resume resumes, and the held A does not also dash",
+          "pass": true,
+          "ring": null,
+          "mode": "play",
+          "menu": null,
+          "arena": "race",
+          "vol": 0,
+          "q": "auto",
+          "reduced": false,
+          "dashes": 0,
+          "ticks": 60
+        },
+        {
+          "step": "draft: the ring starts on the first card, right moves it, up takes the ringed card",
+          "pass": true,
+          "offer": [
+            "cooldown",
+            "vortex",
+            "wake"
+          ],
+          "ringBefore": 0,
+          "ringAfter": 1,
+          "ringCard": {
+            "i": 1,
+            "outline": "solid"
+          },
+          "picked": [
+            "vortex"
+          ]
+        }
+      ]
+    },
+    "c_hitstop_same_ticks": {
+      "pass": true,
+      "ticksCompared": 660,
+      "identical": true,
+      "firstDifference": -1,
+      "hitStopOn": {
+        "ticksTraced": 668,
+        "kills": 14,
+        "holds": 4,
+        "skipped": 1,
+        "heldMs": 400,
+        "heldFrames": 4,
+        "enabled": true,
+        "finalHash": "b19b6518",
+        "holdLog": [
+          {
+            "tick": 109,
+            "kind": "anchor",
+            "ms": 42
+          },
+          {
+            "tick": 166,
+            "kind": "splitter",
+            "ms": 40
+          },
+          {
+            "tick": 511,
+            "kind": "splitter",
+            "ms": 40
+          },
+          {
+            "tick": 658,
+            "kind": "splitter",
+            "ms": 40
+          }
+        ]
+      },
+      "hitStopOff": {
+        "ticksTraced": 666,
+        "kills": 14,
+        "holds": 0,
+        "skipped": 0,
+        "heldMs": 0,
+        "heldFrames": 0,
+        "enabled": false,
+        "finalHash": "b19b6518",
+        "holdLog": []
+      }
+    },
+    "d_hitstop_off_when_reduced": {
+      "pass": true,
+      "reduced": {
+        "ticksTraced": 669,
+        "kills": 14,
+        "holds": 0,
+        "skipped": 0,
+        "heldMs": 0,
+        "heldFrames": 0,
+        "enabled": false,
+        "finalHash": "b19b6518",
+        "holdLog": []
+      },
+      "identicalToOn": true,
+      "holdMsBySize": {
+        "splitter": 40,
+        "anchor": 42,
+        "heavy": 48,
+        "boss": 90,
+        "holdfast": 88,
+        "plate": 70
+      },
+      "sizedAndIn40to90": true,
+      "everyLoggedHoldIn40to90": true
+    },
+    "e_banner_clear_of_boss": {
+      "pass": true,
+      "engineSeeds": {
+        "1920x1080": {
+          "basin": {
+            "seeds": 40,
+            "withAndWithoutDraft": true,
+            "checks": 21600,
+            "intersections": 0,
+            "firstIntersection": null,
+            "slotUse": [
+              18716,
+              2884,
+              0
+            ],
+            "banner": {
+              "w": 428,
+              "h": 55
+            }
+          },
+          "race": {
+            "seeds": 40,
+            "withAndWithoutDraft": true,
+            "checks": 21600,
+            "intersections": 0,
+            "firstIntersection": null,
+            "slotUse": [
+              13500,
+              8100,
+              0
+            ],
+            "banner": {
+              "w": 490,
+              "h": 55
+            }
+          }
+        },
+        "960x540": {
+          "basin": {
+            "seeds": 40,
+            "withAndWithoutDraft": true,
+            "checks": 21600,
+            "intersections": 0,
+            "firstIntersection": null,
+            "slotUse": [
+              17280,
+              2160,
+              2160
+            ],
+            "banner": {
+              "w": 428,
+              "h": 55
+            }
+          },
+          "race": {
+            "seeds": 40,
+            "withAndWithoutDraft": true,
+            "checks": 21600,
+            "intersections": 0,
+            "firstIntersection": null,
+            "slotUse": [
+              13500,
+              4050,
+              4050
+            ],
+            "banner": {
+              "w": 490,
+              "h": 55
+            }
+          }
+        }
+      },
+      "live": [
+        {
+          "seed": 3,
+          "arena": "basin",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1560,
+                470
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                409,
+                720
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1560,
+                470
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                409,
+                720
+              ]
+            }
+          ],
+          "size": "1920x1080",
+          "ok": true
+        },
+        {
+          "seed": 8,
+          "arena": "basin",
+          "draft": false,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1392,
+                860
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                876,
+                1188
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1392,
+                860
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                876,
+                1188
+              ]
+            }
+          ],
+          "size": "1920x1080",
+          "ok": true
+        },
+        {
+          "seed": 3,
+          "arena": "race",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                727,
+                860
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                883,
+                1181
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                727,
+                860
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                883,
+                1181
+              ]
+            }
+          ],
+          "size": "1920x1080",
+          "ok": true
+        },
+        {
+          "seed": 8,
+          "arena": "race",
+          "draft": false,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                860
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                883,
+                1181
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 1,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                860
+              ],
+              "bannerTop": 713,
+              "bossBox": [
+                883,
+                1181
+              ]
+            }
+          ],
+          "size": "1920x1080",
+          "ok": true
+        },
+        {
+          "seed": 3,
+          "arena": "basin",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1560,
+                470
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                366
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1560,
+                470
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                366
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1560,
+                470
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                366
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1560,
+                470
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                366
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1554,
+                470
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                366
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1547,
+                470
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                366
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1535,
+                470
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                366
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1520,
+                469
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                365
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1505,
+                469
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                198,
+                365
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        },
+        {
+          "seed": 8,
+          "arena": "basin",
+          "draft": false,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1392,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                432,
+                600
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1392,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                432,
+                600
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1392,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                432,
+                600
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1392,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                432,
+                600
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1392,
+                854
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                429,
+                596
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1386,
+                850
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                426,
+                594
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1376,
+                843
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                422,
+                590
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1363,
+                835
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                417,
+                585
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                1351,
+                826
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                412,
+                579
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        },
+        {
+          "seed": 13,
+          "arena": "basin",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                888,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                888,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                888,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                888,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                888,
+                46
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -56,
+                111
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                887,
+                52
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -52,
+                115
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                884,
+                65
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -45,
+                123
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                881,
+                79
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -36,
+                131
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                878,
+                94
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -27,
+                140
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        },
+        {
+          "seed": 21,
+          "arena": "basin",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                207,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                207,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                207,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                207,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -60,
+                108
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                207,
+                46
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -56,
+                111
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                213,
+                50
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -54,
+                114
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                224,
+                57
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -50,
+                118
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                236,
+                65
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -45,
+                123
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                248,
+                74
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -39,
+                128
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        },
+        {
+          "seed": 3,
+          "arena": "race",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                727,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                727,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                727,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                727,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                727,
+                856
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                433,
+                594
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                729,
+                851
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                430,
+                591
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                733,
+                841
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                424,
+                585
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                736,
+                838
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                422,
+                584
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                737,
+                839
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                423,
+                584
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        },
+        {
+          "seed": 8,
+          "arena": "race",
+          "draft": false,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                856
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                433,
+                594
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                808,
+                850
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                429,
+                591
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                809,
+                839
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                423,
+                584
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                810,
+                826
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                415,
+                576
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                811,
+                812
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                407,
+                568
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        },
+        {
+          "seed": 13,
+          "arena": "race",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                622,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                622,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                622,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                622,
+                860
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                435,
+                597
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                625,
+                856
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                433,
+                594
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                631,
+                851
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                430,
+                591
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                638,
+                841
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                424,
+                585
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                646,
+                829
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                417,
+                578
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                653,
+                816
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                409,
+                570
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        },
+        {
+          "seed": 21,
+          "arena": "race",
+          "draft": true,
+          "samples": [
+            {
+              "tick": 0,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                642,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -57,
+                105
+              ]
+            },
+            {
+              "tick": 30,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                642,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -57,
+                105
+              ]
+            },
+            {
+              "tick": 60,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                642,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -57,
+                105
+              ]
+            },
+            {
+              "tick": 90,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                642,
+                40
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -57,
+                105
+              ]
+            },
+            {
+              "tick": 120,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                642,
+                44
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -54,
+                107
+              ]
+            },
+            {
+              "tick": 150,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                644,
+                49
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -51,
+                110
+              ]
+            },
+            {
+              "tick": 180,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                649,
+                60
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -45,
+                116
+              ]
+            },
+            {
+              "tick": 210,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                654,
+                72
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -38,
+                124
+              ]
+            },
+            {
+              "tick": 240,
+              "slot": 2,
+              "hit": false,
+              "dHit": false,
+              "boss": [
+                660,
+                84
+              ],
+              "bannerTop": 216,
+              "bossBox": [
+                -30,
+                131
+              ]
+            }
+          ],
+          "size": "960x540",
+          "ok": true
+        }
+      ]
+    },
+    "f_audio_levels": {
+      "pass": true,
+      "note": "dBFS; rmsDb over the audible samples, shortTermDb the loudest 100 ms",
+      "table": {
+        "dash": {
+          "peakDb": -25.98,
+          "rmsDb": -41.76,
+          "shortTermDb": -37.23
+        },
+        "hit": {
+          "peakDb": -14.28,
+          "rmsDb": -26.09,
+          "shortTermDb": -20.4
+        },
+        "plate": {
+          "peakDb": -17.8,
+          "rmsDb": -33.21,
+          "shortTermDb": -27.11
+        },
+        "unmoor": {
+          "peakDb": -25.97,
+          "rmsDb": -38.11,
+          "shortTermDb": -34.94
+        },
+        "hurt": {
+          "peakDb": -47.69,
+          "rmsDb": -59.81,
+          "shortTermDb": -67.17
+        },
+        "over": {
+          "peakDb": -15.55,
+          "rmsDb": -33.64,
+          "shortTermDb": -25.95
+        },
+        "waveStart": {
+          "peakDb": -21.55,
+          "rmsDb": -35.36,
+          "shortTermDb": -27.9
+        },
+        "waveClear": {
+          "peakDb": -18.41,
+          "rmsDb": -33.25,
+          "shortTermDb": -27.86
+        },
+        "draft": {
+          "peakDb": -19.66,
+          "rmsDb": -34.35,
+          "shortTermDb": -28.07
+        },
+        "pick": {
+          "peakDb": -23.19,
+          "rmsDb": -34.89,
+          "shortTermDb": -30.93
+        },
+        "whirl hum (full)": {
+          "peakDb": -12.32,
+          "rmsDb": -25.22,
+          "shortTermDb": -23.98
+        },
+        "whirl hum (half)": {
+          "peakDb": -18.49,
+          "rmsDb": -30.79,
+          "shortTermDb": -29.56
+        },
+        "kill drifter": {
+          "peakDb": -19.02,
+          "rmsDb": -35.43,
+          "shortTermDb": -30.9
+        },
+        "kill heavy": {
+          "peakDb": -17.95,
+          "rmsDb": -34.77,
+          "shortTermDb": -28.79
+        },
+        "kill splitter": {
+          "peakDb": -19.29,
+          "rmsDb": -35.43,
+          "shortTermDb": -30.91
+        },
+        "kill ribbon": {
+          "peakDb": -18.52,
+          "rmsDb": -35.44,
+          "shortTermDb": -30.91
+        },
+        "kill anchor": {
+          "peakDb": -19.73,
+          "rmsDb": -35.41,
+          "shortTermDb": -30.88
+        },
+        "kill boss": {
+          "peakDb": -18.49,
+          "rmsDb": -33.15,
+          "shortTermDb": -25.35
+        },
+        "kill holdfast": {
+          "peakDb": -16.72,
+          "rmsDb": -33.13,
+          "shortTermDb": -25.39
+        },
+        "kill drifter chain x8": {
+          "peakDb": -19.05,
+          "rmsDb": -35.49,
+          "shortTermDb": -30.96
+        }
+      },
+      "maxSinglePeakDb": -12.32,
+      "worstCaseStack": {
+        "peakDb": -7.68,
+        "shortTermDb": -17.5
+      },
+      "killSpreadDb": 5.56,
+      "chainX8VsX1Db": 0.06,
+      "chimeSpreadDb": 3.07,
+      "volumeHalfPeakRatios": {
+        "dash": 0.5,
+        "hit": 0.5,
+        "plate": 0.5,
+        "unmoor": 0.5,
+        "hurt": 0.5,
+        "over": 0.5,
+        "waveStart": 0.5,
+        "waveClear": 0.5,
+        "draft": 0.5,
+        "pick": 0.5,
+        "whirl hum (full)": 0.5,
+        "whirl hum (half)": 0.5,
+        "kill drifter": 0.5,
+        "kill heavy": 0.5,
+        "kill splitter": 0.5,
+        "kill ribbon": 0.5,
+        "kill anchor": 0.5,
+        "kill boss": 0.5,
+        "kill holdfast": 0.5,
+        "kill drifter chain x8": 0.5
+      },
+      "silentAtZeroAndMuted": true
+    },
+    "g_reduced_covers_effects": {
+      "pass": true,
+      "reducedOn": {
+        "hit": {
+          "shake": [
+            0,
+            0
+          ],
+          "shakeAmp": 0,
+          "hit": 0.3,
+          "blink": true,
+          "pulse": 0,
+          "reduced": 1,
+          "flashMax": 0
+        },
+        "kill": {
+          "shake": [
+            0,
+            0
+          ],
+          "shakeAmp": 0,
+          "hit": 0.3,
+          "blink": true,
+          "pulse": 0,
+          "reduced": 1,
+          "flashMax": 0
+        },
+        "flash": {
+          "shake": [
+            0,
+            0
+          ],
+          "shakeAmp": 0,
+          "hit": 0.3,
+          "blink": true,
+          "pulse": 0,
+          "reduced": 1,
+          "flashMax": 0.3
+        },
+        "holds": 0,
+        "bodyReduced": true,
+        "promptAnimation": "none",
+        "blinkStrobe": false
+      },
+      "reducedOffControl": {
+        "hit": {
+          "shake": [
+            0,
+            0
+          ],
+          "shakeAmp": 18,
+          "hit": 1,
+          "blink": true,
+          "pulse": 1,
+          "reduced": 0,
+          "flashMax": 0
+        },
+        "kill": {
+          "shake": [
+            0,
+            0
+          ],
+          "shakeAmp": 18,
+          "hit": 1,
+          "blink": true,
+          "pulse": 1,
+          "reduced": 0,
+          "flashMax": 0
+        },
+        "flash": {
+          "shake": [
+            0,
+            0
+          ],
+          "shakeAmp": 18,
+          "hit": 1,
+          "blink": true,
+          "pulse": 1,
+          "reduced": 0,
+          "flashMax": 1
+        },
+        "holds": 1,
+        "bodyReduced": false,
+        "promptAnimation": "pulse",
+        "blinkStrobe": true
+      }
+    },
+    "h_console_errors": {
+      "pass": true,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "warnings": 1393,
+      "note": "warnings are Chrome readback performance notices"
+    }
+  }
+}

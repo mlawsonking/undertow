@@ -1,4 +1,72 @@
-# Status: Milestone 4 build (finish and settings)
+# Status: Milestone 5 build (polish)
+
+Scope and gates: `MILESTONE-5.md` (DECISIONS.md items 43 to 45). The engine (`src/engine.js`) is untouched; everything is in the render, input, sound and page layers. No git, publishing or deploying was done.
+
+## Done
+- **Auto-pause**: a hidden tab or a window blur during play opens the pause menu (through the same `openPause()` as Esc, so never on the title, in the beat before game over, or on the game-over screen). It does not auto-resume.
+- **Full gamepad navigation** (`src/padnav.js`): d-pad and left stick (radial dead zone 0.5, repeat after 0.38 s then every 0.11 s) on the title (pick the water, down to "settings", A starts or opens), the pause menu, the settings card (slider, quality choice, checkbox, Back) and the draft (d-pad moves a ring across the cards, up takes it; X, Y, B still pick directly). A 2 px amber focus ring for pad and keyboard; the mouse clears it. Keyboard mirrors it (arrows on the title, in menus and in the draft).
+- **Hit-stop** on big kills: splitter 40 ms, anchor 42, heavy 48, Holdfast 88, Maw 90 (40 + 1.6 ms per unit of radius over 14, capped at 90), Maw plate 70. The loop runs no ticks and keeps no backlog while held, so the engine runs the same ticks later. A smaller hold within 220 ms of the last is skipped. Off under reduced shake and flashes.
+- **The wave banner never covers a boss** (`src/banner.js`): three slots (13%, 66%, 40% of the height), the current one kept while clear, avoiding the boss's keep-out box (2.6 radii + 12 px: body, halo, spawn ring, chevrons) and the open draft; re-placed every frame; its timer waits while paused (it used to run out behind the pause menu).
+- **Reduced shake and flashes covers every effect** (table in DESIGN.md, Milestone 5): shake off, hit-stop off, red rim 30%, enemy white flash 30%, the invulnerability strobe becomes a steady dim, shock rings lose their bright centre and drop to 55%, the hurt wobble keeps its glow but not its jitter, eye/chevron/rock-rim pulses steady, title prompt steady. Unchanged on purpose: dye bursts, spawn warnings, calm vignette, streamers, dash glow, banner fade. With nothing stored, the setting follows `prefers-reduced-motion`.
+- **Sound levels**: volume and mute now sit after the compressor, so the setting scales everything exactly (unchanged at 100%). Trims from the offline renders: heavy kill thump 0.5 -> 0.16, boss thump 0.5 -> 0.2 (the Holdfast now gets a thump and its own pitch; it fell back to a generic one), anchor-torn-loose x2.1, draft x1.3, pick x2.3, wave start x0.7, wave cleared x0.85, hurt tick x1.8, whirl hum 0.16 -> 0.1.
+- **Consistency and rough edges**: "Millrace" without the article everywhere (card, top 5) next to "Still Basin"; title "Click, Enter or A to dive" matches game over; arena hint names arrows, d-pad and stick; pause note lists B; settings card says "Esc or B goes back"; "Wave n cleared" no longer repeats the draft header, which now carries input-aware hints ("keys 1, 2 or 3, or click" or "X, Y or B, or d-pad then up"); slider and checkbox in the game's blue. Input that acted twice: Enter or Space on a focused title card or "settings" also started the selected arena (now only the focused control acts); a mouse click left "sound"/"settings" focused for the next Enter; held Esc, P or Enter repeated; A with nothing focused closed the pause menu (now it puts the ring on the first control).
+- **Layering**: the wave banner showed through the pause and settings cards (seen in `settings.png`); it is now hidden while a menu is open and comes back with its remaining time.
+- **Hooks** (`window.__game`): `frameCount`, `dashCount`, `autoPauses`, `lastInput`, `setScript`, `traceStart`, `traceStop`, `stateHash`, `setHitStop`, `hitStop`, `resetHitStop`, `bannerInfo`, `lastView`, `setReduced`, `focusRing`, `draftRing`.
+- **`node test/smoke.test.mjs`**: 51/51, file unchanged (Basin and Millrace fingerprints included).
+- **`node test/m1-checks.mjs` to `m4-checks.mjs`**: scripts unchanged (md5 checked); all pass, 0 console and 0 page errors in each.
+  - m1: GL errors 0 over 600 frames, vorticity rise 2,924, still fluid 0, **dye hash 07f472a1 twice** (the Basin fluid is bit-identical), mouse, Space and gamepad dash all work.
+  - m2: still water 0 hurt events over 600 ticks; a dash kills a drifter; 0 GL errors over 1,800 frames; game over and quick restart.
+  - m3: flow around a rock, 0 GL errors over 1,800 frames, the draft on key 2, the quality scaler 0-5-0, top 5 on game over.
+  - m4: all ten checks (cross-current, bare current safe, 0 GL errors in the Millrace, the Holdfast's weakness, pause freezes the engine with Esc, P and pad Start, pinned quality, settings persistence and blocked storage, the T panel, copy numbers).
+- **`node test/m5-checks.mjs`**: 8/8 pass, 0 console and 0 page errors (`test/m5-results.json`). SwiftShader: one fluid tick costs about 100 ms here, frame times mean nothing.
+  - a. Auto-pause: hidden tab and blur each opened the menu and froze the tick (30 -> 30, 68 -> 68 over 6 frames); closing resumed; nothing on the title, in the game-over beat or on game over (2 auto-pauses in total, as intended).
+  - b. Gamepad: 25 steps, all pass (title, settings card, pause menu, draft), ring a solid 2 px outline at every step; one held left gave 11 volume steps; resuming with a held A gave 0 dashes and 60 ticks.
+  - c. Hit-stop: 660 ticks with scripted per-tick input, identical per-tick state hashes with it on and off (final b19b6518); on: 14 kills, 4 holds (anchor 42, splitter 40 x3), 1 skipped, 4 held frames; off: 0.
+  - d. Reduced on: hit-stop disabled, 0 holds, same 660 hashes; hold table splitter 40 <= anchor 42 <= heavy 48 <= plate 70 <= Holdfast 88 <= Maw 90.
+  - e. Banner: engine sweep of 40 seeds x with/without draft per arena, every tick from the spawn warning for 4.5 s, at 1920x1080 and 960x540: 86,400 checks, 0 intersections; live game (fluid, DOM rects) 12 runs, 80 samples, 0 intersections.
+  - f. Audio (table below): loudest single peak -12.3 dBFS (the whirl hum at full); worst-case stack -7.7 dBFS; kills spread 5.6 dB; chain x8 vs x1 0.06 dB; chimes spread 3.1 dB; at 50% volume every peak is exactly 0.500 of full; silent at 0% and muted.
+  - g. Reduced: shake 0 (asked-for amplitude 0, control 18), red rim 0.3 (control 1), enemy flash 0.3 (control 1), no strobe, pulses 0, prompt animation none, 0 holds (control 1).
+  - Fix rounds: g, 1 round. The control half read zero shake because the test page is test-paused and a paused frame never shakes; the frame now reports the shake it asks for (`shakeAmp`), and an enemy-flash probe was added. The reduced half had passed already.
+
+  | Sound | peak dBFS | RMS dBFS | loudest 100 ms |
+  | --- | --- | --- | --- |
+  | dash | -25.98 | -41.76 | -37.23 |
+  | hit | -14.28 | -26.09 | -20.4 |
+  | plate | -17.8 | -33.21 | -27.11 |
+  | unmoor | -25.97 | -38.11 | -34.94 |
+  | hurt | -47.69 | -59.81 | -67.17 |
+  | over | -15.55 | -33.64 | -25.95 |
+  | waveStart | -21.55 | -35.36 | -27.9 |
+  | waveClear | -18.41 | -33.25 | -27.86 |
+  | draft | -19.66 | -34.35 | -28.07 |
+  | pick | -23.19 | -34.89 | -30.93 |
+  | whirl hum (full) | -12.32 | -25.22 | -23.98 |
+  | whirl hum (half) | -18.49 | -30.79 | -29.56 |
+  | kill drifter | -19.02 | -35.43 | -30.9 |
+  | kill heavy | -17.95 | -34.77 | -28.79 |
+  | kill splitter | -19.29 | -35.43 | -30.91 |
+  | kill ribbon | -18.52 | -35.44 | -30.91 |
+  | kill anchor | -19.73 | -35.41 | -30.88 |
+  | kill boss | -18.49 | -33.15 | -25.35 |
+  | kill holdfast | -16.72 | -33.13 | -25.39 |
+  | kill drifter chain x8 | -19.05 | -35.49 | -30.96 |
+- **Screenshots** (1920x1080) in `shots/`: `gamepad-focus.png` (title, ring on the Millrace card), `autopause.png` (Millrace wave 3, the window lost focus), `boss-banner.png` (a Maw on the top edge, banner in the lower slot). The M2 to M4 shots were regenerated by their checks and looked at.
+
+## Skipped
+- Git, publishing and deploying (per instructions).
+- Out of scope: more arenas, a current that changes direction, phone or touch support, meta progression, changes to the dash, drift, wake and damage defaults, any engine change.
+- The Maw still spawns half off-screen on a side edge (an engine spawn rule; changing it would change the Basin fingerprints).
+
+## Unverified
+- **Real gamepad**: navigation was driven only by a shimmed `navigator.getGamepads` (standard mapping assumed: A 0, B 1, X 2, Y 3, Start 9, d-pad 12 to 15).
+- **Hit-stop feel**: on SwiftShader a frame is about 400 ms, so each hold was a single frame; at 60 fps a hold is 3 to 6 frames. Only Michael can judge.
+- **Sound on real speakers**: levels are measured, not listened to. The hurt tick is deliberately quiet (-47.7 dBFS peak).
+- **Real-GPU frame times**: still none; the T panel records them.
+- Auto-pause on a real alt-tab and on mobile-style visibility changes was simulated with dispatched events.
+
+---
+
+# Milestone 4 status (finish and settings, kept for reference)
 
 Scope and gates: `MILESTONE-4.md` (DECISIONS.md items 34 to 36). The Basin is unchanged; hull 4, safe dash-through, no phone support and the M2 dash, drift, wake and damage defaults all stand.
 

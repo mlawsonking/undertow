@@ -2,6 +2,9 @@
 // instanced sprite pass for enemies, spawn warnings and kill rings.
 // Milestone 4: the Millrace's grates at both ends, the Holdfast (chevrons behind it point upstream:
 // its weakness), and a pulse switch for reduced flashes.
+// Milestone 5: reduced shake and flashes reaches every effect (uReduced): the invulnerability blink
+// is a steady dim instead of a strobe, kill and hit rings lose their bright centre and are softer,
+// the hurt wobble keeps its glow but not its shape jitter, and the eye and chevron pulses hold steady.
 import { program, pass } from './glutil.js';
 
 export function initRender(canvas) {
@@ -22,7 +25,7 @@ export function clear(gl) {
 
 const DISPLAY = `
 uniform sampler2D uDye; uniform vec2 uArena, uPlayer, uShake, uDyeTexel;
-uniform float uReady, uDashing, uPlayerOn, uBlink, uCalm, uHit, uTime, uRockGlow, uPulse, uGrate;
+uniform float uReady, uDashing, uPlayerOn, uBlink, uCalm, uHit, uTime, uRockGlow, uPulse, uGrate, uReduced;
 uniform int uNRock; uniform vec3 uRock[8];
 vec3 tone(vec3 x){ return vec3(1.0) - exp(-x); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -85,7 +88,7 @@ void main(){
   if (uPlayerOn > 0.5) {
     vec2 p = uv * uArena - uPlayer;
     float r = length(p);
-    float vis = 1.0 - uBlink * (0.5 + 0.5 * sin(uTime * 40.0));
+    float vis = 1.0 - uBlink * mix(0.5 + 0.5 * sin(uTime * 40.0), 0.45, uReduced); // reduced: a steady dim, no strobe
     c *= 1.0 - 0.75 * smoothstep(13.0, 9.0, r) * vis;
     c += vec3(1.0, 0.97, 0.92) * smoothstep(8.5, 6.0, r) * vis;
     c += vec3(0.55, 0.8, 1.0) * exp(-r * r / (2.0 * 28.0 * 28.0)) * (0.25 + 0.55 * uDashing) * vis;
@@ -110,7 +113,7 @@ void main(){
 
 const SPR_FS = `#version 300 es
 precision highp float;
-in vec2 vP; in vec4 vA; in vec4 vB; uniform float uTime; out vec4 o;
+in vec2 vP; in vec4 vA; in vec4 vB; uniform float uTime, uReduced; out vec4 o;
 // 0 drifter, 1 heavy, 2 splitter, 3 ribbon, 4 anchor, 5 boss (the Maw), 6 holdfast; then hit red,
 // white-blue, warning, holdfast warning (kinds 7 = spawn warning, 8 = ring)
 const vec3 COL[11] = vec3[11](vec3(0.85, 1.0, 0.42), vec3(1.0, 0.5, 0.18), vec3(1.0, 0.36, 0.86),
@@ -130,8 +133,8 @@ void main(){
     } else { // kill / hit shock ring
       rr = r * (0.8 + 3.6 * p);
       float w = 1.5 + 5.0 * (1.0 - p);
-      a = smoothstep(w, 0.0, abs(d - rr)) * (1.0 - p) * 0.9;
-      a += smoothstep(r * 1.2, 0.0, d) * (1.0 - p) * (1.0 - p) * 0.8;
+      a = smoothstep(w, 0.0, abs(d - rr)) * (1.0 - p) * 0.9 * (1.0 - 0.45 * uReduced);
+      a += smoothstep(r * 1.2, 0.0, d) * (1.0 - p) * (1.0 - p) * 0.8 * (1.0 - uReduced); // reduced: no bright centre
     }
     o = vec4(col * a, a * 0.6);
     return;
@@ -140,7 +143,7 @@ void main(){
   vec2 q = rot(-vB.w) * vP;
   float seed = vA.x * 0.013 + vA.y * 0.007;
   float ang = atan(q.y, q.x), d;
-  float rr = r * (1.0 + wob * 0.2 * sin(ang * 5.0 + uTime * 28.0 + seed * 9.0));
+  float rr = r * (1.0 + wob * 0.2 * (1.0 - uReduced) * sin(ang * 5.0 + uTime * 28.0 + seed * 9.0));
   if (kind == 0) { d = length(q * vec2(0.78, 1.15)); }
   else if (kind == 2) {
     vec2 q2 = rot(uTime * 2.2 + seed * 5.0) * q;
@@ -175,7 +178,7 @@ void main(){
     float grip = vB.w;
     col = base * (0.85 + 0.3 * (1.0 - grip));
     col *= 1.0 - 0.7 * smoothstep(rr * 0.32, rr * 0.45, d) * smoothstep(rr * 0.8, rr * 0.62, d);
-    col += vec3(1.0) * smoothstep(rr * 0.3, 0.0, d) * (0.55 + 0.35 * sin(uTime * (grip > 0.5 ? 2.0 : 12.0)));
+    col += vec3(1.0) * smoothstep(rr * 0.3, 0.0, d) * (0.55 + 0.35 * (1.0 - uReduced) * sin(uTime * (grip > 0.5 ? 2.0 : 12.0)));
     if (d > rr) col = base * 0.95; // claws
   } else if (kind == 5) { // boss: armoured disc, one plate per remaining hp, a hot eye
     float plates = floor(hp * 4.0 + 0.5);
@@ -183,7 +186,7 @@ void main(){
     float seg = fract(ang2 / 6.28318 * 4.0), idx = floor(fract(ang2 / 6.28318) * 4.0);
     float plate = step(idx, plates - 0.5) * smoothstep(0.03, 0.07, seg) * smoothstep(0.97, 0.93, seg) * smoothstep(rr * 0.62, rr * 0.7, d);
     col = mix(vec3(0.09, 0.015, 0.03), mix(vec3(0.25, 0.05, 0.08), base, 0.85), plate);
-    col += base * smoothstep(rr * 0.3, rr * 0.05, d) * (0.7 + 0.3 * sin(uTime * 6.0));
+    col += base * smoothstep(rr * 0.3, rr * 0.05, d) * (0.7 + 0.3 * (1.0 - uReduced) * sin(uTime * 6.0));
     col += vec3(1.0, 0.9, 0.8) * smoothstep(rr * 0.12, 0.0, d);
   } else if (kind == 6) { // holdfast: dark hide, one amber band per remaining quarter of hp, a hot eye on the head
     float bands = ceil(hp * 4.0 - 0.01);
@@ -220,7 +223,7 @@ void main(){
       float fade = smoothstep(-r * 2.4, -r * 2.0, cx) * smoothstep(-r * 1.2, -r * 1.45, cx);
       chev = max(chev, smoothstep(3.2, 1.2, line) * step(ay, hw) * step(dx, 0.5) * fade);
     }
-    chev *= 0.8 + 0.2 * sin(uTime * 4.0) + wob * 0.4;
+    chev *= 0.8 + 0.2 * (1.0 - uReduced) * sin(uTime * 4.0) + wob * 0.4;
     rgb += vec3(1.0, 0.62, 0.15) * chev; a = max(a, chev * 0.9);
   }
   o = vec4(rgb, a);
@@ -235,7 +238,7 @@ export function createDisplay(gl, arena, dyeSize) {
   gl.attachShader(sp, mk(gl.VERTEX_SHADER, SPR_VS)); gl.attachShader(sp, mk(gl.FRAGMENT_SHADER, SPR_FS));
   gl.linkProgram(sp);
   if (!gl.getProgramParameter(sp, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(sp));
-  const su = { arena: gl.getUniformLocation(sp, 'uArena'), shake: gl.getUniformLocation(sp, 'uShake'), time: gl.getUniformLocation(sp, 'uTime') };
+  const su = { arena: gl.getUniformLocation(sp, 'uArena'), shake: gl.getUniformLocation(sp, 'uShake'), time: gl.getUniformLocation(sp, 'uTime'), reduced: gl.getUniformLocation(sp, 'uReduced') };
   const MAX = 256;
   const rockU = new Float32Array(24);
   const inst = new Float32Array(MAX * 8);
@@ -272,6 +275,7 @@ export function createDisplay(gl, arena, dyeSize) {
       gl.uniform1f(u.uCalm, view.calm);
       gl.uniform1f(u.uHit, view.hit);
       gl.uniform1f(u.uTime, view.time);
+      gl.uniform1f(u.uReduced, view.reduced ? 1 : 0);
     }, gl.drawingBufferWidth, gl.drawingBufferHeight);
     const n = Math.min(MAX, view.sprites.length);
     if (!n) return;
@@ -280,6 +284,7 @@ export function createDisplay(gl, arena, dyeSize) {
     gl.uniform2f(su.arena, arena.w, arena.h);
     gl.uniform2f(su.shake, view.shake[0], view.shake[1]);
     gl.uniform1f(su.time, view.time);
+    gl.uniform1f(su.reduced, view.reduced ? 1 : 0);
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, ib);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, n * 8);

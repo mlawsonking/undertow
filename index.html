@@ -24,12 +24,14 @@
   #hudR{position:fixed;top:14px;right:20px;text-align:right;font-size:13px;letter-spacing:.18em;opacity:.8;text-transform:uppercase}
   #score{display:block;font-size:22px;letter-spacing:.06em;opacity:1;margin-top:2px}
   #chain{display:block;font-size:12px;color:#ffd27a;height:14px}
-  #banner{position:fixed;top:13%;left:0;right:0;text-align:center;font-size:15px;letter-spacing:.5em;text-transform:uppercase;opacity:0;transition:opacity .6s;text-shadow:0 0 4px rgba(0,0,0,.9),0 0 18px rgba(120,200,255,.6)}
+  #banner{position:fixed;top:13%;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;font-size:15px;letter-spacing:.5em;text-transform:uppercase;opacity:0;transition:opacity .6s;text-shadow:0 0 4px rgba(0,0,0,.9),0 0 18px rgba(120,200,255,.6)}
   #banner.show{opacity:.9}
   #banner small{display:table;margin:.9em auto 0;padding:5px 14px;font-size:12px;letter-spacing:.22em;background:rgba(2,6,14,.68);border-radius:14px;text-shadow:0 0 3px rgba(0,0,0,.9)}
   #draft{position:fixed;left:0;right:0;bottom:9%;display:flex;flex-direction:column;align-items:center;pointer-events:none}
   #draft[hidden]{display:none}
   #draft .dh{font-size:12px;letter-spacing:.4em;text-transform:uppercase;opacity:.75;margin-bottom:10px}
+  #draft .dh span{letter-spacing:.12em;opacity:.85;text-transform:none}
+  #draft .dh span::before{content:'\00b7';margin:0 .9em;opacity:.6}
   #cards{display:flex;gap:14px;pointer-events:auto}
   .card{width:200px;padding:14px 14px 13px;background:rgba(6,14,30,.72);border:1px solid rgba(150,210,255,.35);border-radius:10px;color:#d8ecff;font:inherit;text-align:left;cursor:pointer;backdrop-filter:blur(3px)}
   .card:hover{border-color:rgba(190,235,255,.9);background:rgba(14,30,56,.85)}
@@ -82,6 +84,14 @@
   #oStats .best{color:#ffd27a}
   #mute{position:fixed;bottom:12px;right:14px;background:none;border:0;color:#d8ecff;opacity:.4;font:12px system-ui,sans-serif;letter-spacing:.1em;cursor:pointer;z-index:3}
   #mute:hover{opacity:.8}
+  /* M5: one visible focus ring for keyboard and gamepad (.pf is set by the game's navigation) */
+  .pf,.arena:focus-visible,.card:focus-visible,.menu button.mb:focus-visible,#setBtn:focus-visible,#mute:focus-visible{outline:2px solid #ffd27a;outline-offset:3px;box-shadow:0 0 0 6px rgba(255,210,122,.16)}
+  .menu .row.pf{border-color:rgba(255,210,122,.9);outline:2px solid #ffd27a;outline-offset:1px}
+  .menu .row input[type=range],.menu .row.chk input{accent-color:#7fd3ff}
+  #setBtn.pf,#mute.pf{opacity:.95}
+  .card.pf{border-color:#ffd27a;background:rgba(14,30,56,.9)}
+  body.reduced #prompt{animation:none}
+  body.menu-open #banner{visibility:hidden}
   #panel{position:fixed;top:92px;right:12px;width:270px;max-width:calc(100vw - 24px);max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;padding:10px 12px;background:rgba(6,14,28,.85);border:1px solid rgba(140,200,255,.25);border-radius:8px;font-size:12px;z-index:2}
   #panel .ph{font-weight:600;margin-bottom:6px;opacity:.8}
   #panel label{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:4px 0}
@@ -96,14 +106,14 @@
   <div id="hull"></div>
   <div id="hudR"><span id="wave"></span><span id="score"></span><span id="chain"></span></div>
   <div id="banner"></div>
-  <div id="draft" hidden><div class="dh">Choose an upgrade</div><div id="cards"></div></div>
+  <div id="draft" hidden><div class="dh">Choose an upgrade<span id="draftHint"></span></div><div id="cards"></div></div>
 </div>
 <div id="ui" class="screen">
   <h1 id="title"></h1>
   <p class="tag">You have no weapon. <b>Your wake is the weapon.</b><br>Still water keeps them safe. Keep it moving.</p>
-  <p id="prompt">Click or press Enter to dive<small>Aim with the pointer, click or Space to dash. Sling them into walls, into each other, or into the eye of a whirl.<br>Gamepad: left stick aims, A or right trigger dashes. Esc, P or Start pauses. T tuning, M sound.</small></p>
+  <p id="prompt">Click, Enter or A to dive<small>Aim with the pointer, click or Space to dash. Sling them into walls, into each other, or into the eye of a whirl.<br>Gamepad: left stick aims, A or right trigger dashes. Esc, P or Start pauses. T tuning, M sound.</small></p>
   <div id="arenas"></div>
-  <p class="arenaHint">Left and right arrows (or the d-pad) choose the water</p>
+  <p class="arenaHint">Arrows, d-pad or stick choose the water</p>
   <p id="msg"></p>
 </div>
 <div id="over" class="screen" hidden>
@@ -119,7 +129,7 @@
     <button class="mb" type="button" data-act="resume">Resume</button>
     <button class="mb" type="button" data-act="settings">Settings</button>
     <button class="mb" type="button" data-act="quit">Quit to title</button>
-    <p class="note">Esc, P or Start resumes. The water waits for you.</p>
+    <p class="note">Esc, P, Start or B resumes. The water waits for you.</p>
   </div>
 </div>
 <div id="settings" class="screen menu-screen" hidden>
@@ -130,6 +140,7 @@
     <label class="row chk"><input id="sRed" type="checkbox"><span>Reduced shake and flashes</span></label>
     <button class="mb" type="button" data-act="back">Back</button>
     <p class="note" id="sNote">Kept on this machine.</p>
+    <p class="note">Esc or B goes back.</p>
   </div>
 </div>
 <button id="setBtn" type="button">settings (Esc)</button>
