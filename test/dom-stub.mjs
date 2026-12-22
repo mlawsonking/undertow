@@ -57,14 +57,17 @@ function parse(doc, html) {
 }
 
 // WebGL2 as the specification has it once the context is lost: fenceSync gives null, queries give null,
-// and passing null where a WebGLSync is required is a TypeError.
+// and passing null where a WebGLSync is required is a TypeError. Extensions belong to one context: after
+// a loss they are gone until asked for again, and a float framebuffer is incomplete without
+// EXT_color_buffer_float.
 function makeGL(canvas) {
-  const st = { lost: false, made: 0, draws: 0 };
+  let lost = false; const ext = new Set();
+  const st = { get lost() { return lost; }, set lost(v) { if (v) ext.clear(); lost = !!v; }, made: 0, draws: 0 };
   const need = (v, what) => { if (!v) throw new TypeError(`Failed to execute on 'WebGL2RenderingContext': parameter 1 is not of type '${what}'.`); };
   const fn = {
-    getExtension: () => (st.lost ? null : {}), getError: () => 0, isContextLost: () => st.lost,
+    getExtension: (name) => { if (st.lost) return null; ext.add(name); return {}; }, getError: () => 0, isContextLost: () => st.lost,
     getShaderParameter: () => !st.lost, getProgramParameter: (p, k) => (k === 'ACTIVE_UNIFORMS' ? 0 : !st.lost), getShaderInfoLog: () => (st.lost ? null : ''), getProgramInfoLog: () => (st.lost ? null : ''),
-    checkFramebufferStatus: () => (st.lost ? 'FRAMEBUFFER_UNSUPPORTED' : 'FRAMEBUFFER_COMPLETE'), getParameter: () => (st.lost ? null : 'Stub GPU'),
+    checkFramebufferStatus: () => (st.lost ? 'FRAMEBUFFER_UNSUPPORTED' : ext.has('EXT_color_buffer_float') ? 'FRAMEBUFFER_COMPLETE' : 'FRAMEBUFFER_INCOMPLETE_ATTACHMENT'), getParameter: () => (st.lost ? null : 'Stub GPU'),
     fenceSync: () => (st.lost ? null : { sync: 1 }), getSyncParameter: (s) => { need(s, 'WebGLSync'); return st.lost ? null : 'SIGNALED'; },
     drawArrays: () => { st.draws++; }, drawArraysInstanced: () => { st.draws++; },
   };

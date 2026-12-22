@@ -553,6 +553,12 @@ await ta('graphics context lost on the title: nothing starts until it is back', 
   assert.match(b.$('msg').textContent, /graphics/i); b.gl.stub.lost = false; b.canvas.dispatchEvent(ev('webglcontextrestored')); assert.equal(b.$('msg').textContent, '');
   const t0 = b.game.demoTick; b.frames(5); assert.ok(b.game.demoTick > t0); b.key('Enter'); assert.equal(b.game.mode, 'play');
 });
+await ta('graphics context restored: the float render targets are asked for again (a restored context has no extensions)', async () => {
+  const b = await playing(); b.gl.stub.lost = true; b.canvas.dispatchEvent(ev('webglcontextlost')); b.frames(3);
+  b.gl.stub.lost = false; b.canvas.dispatchEvent(ev('webglcontextrestored'));
+  assert.doesNotMatch(b.$('pause').querySelector('.note').textContent, /could not/i, 'the fluid was rebuilt');
+  b.key('Escape'); b.frames(10); assert.equal(b.game.menu, null);
+});
 await ta('a Space bar still held from the fight does not skip the score; a fresh press dives again', async () => {
   const b = await playing(); die(b); for (let i = 0; i < 90; i++) { b.key(' ', { repeat: true }); b.frames(1); }
   assert.equal(b.game.mode, 'over'); b.key(' '); assert.equal(b.game.mode, 'play');

@@ -364,6 +364,41 @@ try {
         full.hit.shakeAmp > 0.3 && full.kill.shakeAmp > 0.3 && full.hit.hit > 0.3 && full.flash.flashMax > 0.3 && full.holds > 0 && full.promptAnimation !== 'none' && full.blinkStrobe;
       rec('g_reduced_covers_effects', pass, { reducedOn: red, reducedOffControl: full });
     }
+    // ---------------------------------------------------------------- h. short windows (QA pass 1)
+    // At 380 px tall every screen fits: the title and the score (with a full top 5) inside the window, the
+    // draft cards on screen, and every control of the pause menu and the settings card reachable, by
+    // scrolling the card if it needs to (a control is reachable when, scrolled to, it is the one hit).
+    {
+      const out = {}; let pass = true;
+      for (const [w, h] of [[1280, 380], [800, 380]]) {
+        const { page, context } = await open(w, h, { init: () => { try { localStorage.setItem('fluid-arena-top5', JSON.stringify([5, 4, 3, 2, 1].map((i) => ({ score: 1000 * i, waves: i, kills: 10 * i, day: '2026-12-01' })))); } catch { /* ignore */ } } });
+        const fits = (sel) => page.evaluate((sel) => {
+          const els = [...document.querySelectorAll(sel + ' *')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && e.textContent.trim());
+          const r = els.map((e) => e.getBoundingClientRect());
+          return { top: Math.round(Math.min(...r.map((b) => b.top))), bottom: Math.round(Math.max(...r.map((b) => b.bottom))), left: Math.round(Math.min(...r.map((b) => b.left))), right: Math.round(Math.max(...r.map((b) => b.right))), w: innerWidth, h: innerHeight };
+        }, sel);
+        const reach = (sel) => page.evaluate((sel) => [...document.querySelectorAll(sel + ' button, ' + sel + ' input, ' + sel + ' select')].map((el) => {
+          el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { el: el.dataset.act || el.id, ok: r.top >= 0 && r.bottom <= innerHeight && !!hit && (hit === el || el.contains(hit) || hit.contains(el)) };
+        }), sel);
+        const inside = (f) => f.top >= 0 && f.bottom <= f.h && f.left >= 0 && f.right <= f.w;
+        const r = {};
+        r.title = await fits('#ui');
+        await G(page, 'openSettings', 'title'); r.settingsTitle = await reach('#settings'); await G(page, 'closeMenus');
+        await page.evaluate(() => { const g = window.__game; g.start(); g.reset(3, 'basin'); g.step(2); });
+        await G(page, 'openPause'); r.pause = await reach('#pause');
+        await G(page, 'openSettings', 'pause'); r.settingsPause = await reach('#settings'); await G(page, 'closeMenus');
+        await page.evaluate(() => { const g = window.__game, s = g.state; s.enemies = []; Object.assign(s.wave, { n: 1, queue: [], between: false }); g.step(3); });
+        r.draftShown = !!(await G(page, 'draft')); r.draft = await fits('#draft'); r.draftCards = await reach('#draft');
+        await page.evaluate(() => { const g = window.__game; g.pick(0); g.step(2); g.setHull(1); const p = g.state.player; g.spawnEnemy('heavy', p.x + 4, p.y); for (let i = 0; i < 400 && g.mode !== 'over'; i++) g.step(1); });
+        r.overShown = (await V(page, 'mode')) === 'over'; r.over = await fits('#over');
+        const ok = inside(r.title) && r.draftShown && inside(r.draft) && r.overShown && inside(r.over) && [...r.settingsTitle, ...r.pause, ...r.settingsPause, ...r.draftCards].every((c) => c.ok);
+        pass = pass && ok; out[`${w}x${h}`] = { ok, ...r };
+        await context.close();
+      }
+      rec('h_short_windows', pass, out);
+    }
   }
 
   // ---------------------------------------------------------------- screenshots

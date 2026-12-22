@@ -92,6 +92,23 @@
   .card.pf{border-color:#ffd27a;background:rgba(14,30,56,.9)}
   body.reduced #prompt{animation:none}
   body.menu-open #banner{visibility:hidden}
+  /* short windows (a laptop with a docked console, a phone on its side): the title and the score must
+     fit, so the spacing and the big type shrink; below that they start at the top and never off it */
+  .screen{justify-content:safe center;overflow-y:auto}
+  @media (max-height:560px){
+    h1{font-size:min(clamp(2.6rem,7vw,6rem),12vh)}
+    .tag{margin:.4em 0 .8em}
+    #msg:empty{margin:0}
+    #prompt small{margin-top:.5em}
+    #arenas{margin-top:.9em}
+    .arenaHint{margin-top:.5em}
+    #over h2{font-size:1.5rem;margin:0 0 .3em}
+    #oScore{font-size:min(4rem,14vh)}
+    #oStats{margin:.3em 0 .9em}
+    #oTopBox{margin:0 0 .8em;padding:6px 12px}
+    #oTop li{padding:1px 10px}
+    #again{margin:.4em 0 0}
+  }
   #panel{position:fixed;top:92px;right:12px;width:270px;max-width:calc(100vw - 24px);max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;padding:10px 12px;background:rgba(6,14,28,.85);border:1px solid rgba(140,200,255,.25);border-radius:8px;font-size:12px;z-index:2}
   #panel .ph{font-weight:600;margin-bottom:6px;opacity:.8}
   #panel label{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:4px 0}

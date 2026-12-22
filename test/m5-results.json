@@ -2,7 +2,7 @@
   "failed": [],
   "consoleErrors": 0,
   "pageErrors": 0,
-  "warnings": 1393,
+  "warnings": 1439,
   "errLog": [],
   "results": {
     "a_autopause": {
@@ -17,49 +17,49 @@
       "run0": {
         "mode": "play",
         "menu": null,
-        "tick": 26,
+        "tick": 22,
         "visible": false,
         "autoPauses": 0
       },
       "hiddenA": {
         "mode": "play",
         "menu": "pause",
-        "tick": 30,
+        "tick": 26,
         "visible": true,
         "autoPauses": 1
       },
       "hiddenB": {
         "mode": "play",
         "menu": "pause",
-        "tick": 30,
+        "tick": 26,
         "visible": true,
         "autoPauses": 1
       },
       "resumed1": {
         "mode": "play",
         "menu": null,
-        "tick": 59,
+        "tick": 55,
         "visible": false,
         "autoPauses": 1
       },
       "blurA": {
         "mode": "play",
         "menu": "pause",
-        "tick": 63,
+        "tick": 59,
         "visible": true,
         "autoPauses": 2
       },
       "blurB": {
         "mode": "play",
         "menu": "pause",
-        "tick": 63,
+        "tick": 59,
         "visible": true,
         "autoPauses": 2
       },
       "resumed2": {
         "mode": "play",
         "menu": null,
-        "tick": 84,
+        "tick": 80,
         "visible": false,
         "autoPauses": 2
       },
@@ -71,7 +71,7 @@
       "over": {
         "mode": "over",
         "menu": null,
-        "tick": 168,
+        "tick": 160,
         "visible": false,
         "autoPauses": 2
       }
@@ -344,7 +344,7 @@
           "q": "auto",
           "reduced": false,
           "dashes": 0,
-          "ticks": 60
+          "ticks": 56
         },
         {
           "step": "draft: the ring starts on the first card, right moves it, up takes the ringed card",
@@ -372,7 +372,7 @@
       "identical": true,
       "firstDifference": -1,
       "hitStopOn": {
-        "ticksTraced": 668,
+        "ticksTraced": 664,
         "kills": 14,
         "holds": 4,
         "skipped": 1,
@@ -404,7 +404,7 @@
         ]
       },
       "hitStopOff": {
-        "ticksTraced": 666,
+        "ticksTraced": 663,
         "kills": 14,
         "holds": 0,
         "skipped": 0,
@@ -418,7 +418,7 @@
     "d_hitstop_off_when_reduced": {
       "pass": true,
       "reduced": {
-        "ticksTraced": 669,
+        "ticksTraced": 670,
         "kills": 14,
         "holds": 0,
         "skipped": 0,
@@ -2047,11 +2047,200 @@
         "blinkStrobe": true
       }
     },
+    "h_short_windows": {
+      "pass": true,
+      "1280x380": {
+        "ok": true,
+        "title": {
+          "top": 16,
+          "bottom": 355,
+          "left": 281,
+          "right": 999,
+          "w": 1280,
+          "h": 380
+        },
+        "settingsTitle": [
+          {
+            "el": "sVol",
+            "ok": true
+          },
+          {
+            "el": "sQ",
+            "ok": true
+          },
+          {
+            "el": "sRed",
+            "ok": true
+          },
+          {
+            "el": "back",
+            "ok": true
+          }
+        ],
+        "pause": [
+          {
+            "el": "resume",
+            "ok": true
+          },
+          {
+            "el": "settings",
+            "ok": true
+          },
+          {
+            "el": "quit",
+            "ok": true
+          }
+        ],
+        "settingsPause": [
+          {
+            "el": "sVol",
+            "ok": true
+          },
+          {
+            "el": "sQ",
+            "ok": true
+          },
+          {
+            "el": "sRed",
+            "ok": true
+          },
+          {
+            "el": "back",
+            "ok": true
+          }
+        ],
+        "draftShown": true,
+        "draft": {
+          "top": 213,
+          "bottom": 346,
+          "left": 326,
+          "right": 954,
+          "w": 1280,
+          "h": 380
+        },
+        "draftCards": [
+          {
+            "el": "",
+            "ok": true
+          },
+          {
+            "el": "",
+            "ok": true
+          },
+          {
+            "el": "",
+            "ok": true
+          }
+        ],
+        "overShown": true,
+        "over": {
+          "top": 31,
+          "bottom": 349,
+          "left": 466,
+          "right": 814,
+          "w": 1280,
+          "h": 380
+        }
+      },
+      "800x380": {
+        "ok": true,
+        "title": {
+          "top": 22,
+          "bottom": 345,
+          "left": 41,
+          "right": 759,
+          "w": 800,
+          "h": 380
+        },
+        "settingsTitle": [
+          {
+            "el": "sVol",
+            "ok": true
+          },
+          {
+            "el": "sQ",
+            "ok": true
+          },
+          {
+            "el": "sRed",
+            "ok": true
+          },
+          {
+            "el": "back",
+            "ok": true
+          }
+        ],
+        "pause": [
+          {
+            "el": "resume",
+            "ok": true
+          },
+          {
+            "el": "settings",
+            "ok": true
+          },
+          {
+            "el": "quit",
+            "ok": true
+          }
+        ],
+        "settingsPause": [
+          {
+            "el": "sVol",
+            "ok": true
+          },
+          {
+            "el": "sQ",
+            "ok": true
+          },
+          {
+            "el": "sRed",
+            "ok": true
+          },
+          {
+            "el": "back",
+            "ok": true
+          }
+        ],
+        "draftShown": true,
+        "draft": {
+          "top": 213,
+          "bottom": 346,
+          "left": 86,
+          "right": 714,
+          "w": 800,
+          "h": 380
+        },
+        "draftCards": [
+          {
+            "el": "",
+            "ok": true
+          },
+          {
+            "el": "",
+            "ok": true
+          },
+          {
+            "el": "",
+            "ok": true
+          }
+        ],
+        "overShown": true,
+        "over": {
+          "top": 31,
+          "bottom": 349,
+          "left": 226,
+          "right": 574,
+          "w": 800,
+          "h": 380
+        }
+      }
+    },
     "h_console_errors": {
       "pass": true,
       "consoleErrors": 0,
       "pageErrors": 0,
-      "warnings": 1393,
+      "warnings": 1439,
       "note": "warnings are Chrome readback performance notices"
     }
   }

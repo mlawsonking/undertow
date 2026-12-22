@@ -3,7 +3,7 @@
 Scope and gates: `MILESTONE-5.md` (DECISIONS.md items 43 to 45). The engine (`src/engine.js`) is untouched; everything is in the render, input, sound and page layers. No git, publishing or deploying was done.
 
 ## QA pass 1 (branch qa/hostile-pass-1)
-Checked in plain node only (`node test/smoke.test.mjs`, which now also runs the real page wiring against `test/dom-stub.mjs`); the Playwright checks and a real browser have not been run on this branch.
+Browser-checked (Playwright Chromium, SwiftShader): m1 to m5 all pass with the engine fingerprints unchanged (dye hash 07f472a1, hit-stop trace b19b6518); m5 adds `h_short_windows` (1280x380 and 800x380). Two defects found in the browser and fixed: a restored graphics context never rebuilt the fluid (extensions are per context; `EXT_color_buffer_float` is now asked for again; smoke test and a faithful stub in `test/dom-stub.mjs`), and on 380 px tall windows the title and the score ran off the top and bottom (compact spacing under 560 px tall; screens start at the top if they still do not fit).
 - Fixed: a lost graphics context (pauses, waits, rebuilds the fluid), held Space skipping the score, AZERTY digits and Tab + Enter in the draft, the hum in a hidden tab, junk stored scores, a second or unplugged gamepad, menus on short windows.
 - Known, not fixed: on 50 Hz and 30 Hz displays the automatic quality scaler reads the refresh rate as a slow GPU and settles at the lowest level (pin the quality in Settings).
 

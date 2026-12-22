@@ -53,6 +53,8 @@ function fail(reason) {
 }
 
 function buildGraphics() {
+  // extensions belong to a context: a restored context has none enabled until asked again
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('float render targets unavailable');
   fluid = createFluid(gl, SIM, ARENA, FLOW);
   draw = createDisplay(gl, ARENA, [SIM.dyeW, SIM.dyeH]);
   clear(gl);

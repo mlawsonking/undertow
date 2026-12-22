@@ -109,11 +109,11 @@
       "live": {
         "down": {
           "reached": 1,
-          "seconds": 19.064
+          "seconds": 20.942
         },
         "up": {
           "reached": 0,
-          "seconds": 78.893
+          "seconds": 77.283
         }
       },
       "levelsSeen": [
