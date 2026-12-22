@@ -2,6 +2,11 @@
 
 Scope and gates: `MILESTONE-5.md` (DECISIONS.md items 43 to 45). The engine (`src/engine.js`) is untouched; everything is in the render, input, sound and page layers. No git, publishing or deploying was done.
 
+## QA pass 1 (branch qa/hostile-pass-1)
+Checked in plain node only (`node test/smoke.test.mjs`, which now also runs the real page wiring against `test/dom-stub.mjs`); the Playwright checks and a real browser have not been run on this branch.
+- Fixed: a lost graphics context (pauses, waits, rebuilds the fluid), held Space skipping the score, AZERTY digits and Tab + Enter in the draft, the hum in a hidden tab, junk stored scores, a second or unplugged gamepad, menus on short windows.
+- Known, not fixed: on 50 Hz and 30 Hz displays the automatic quality scaler reads the refresh rate as a slow GPU and settles at the lowest level (pin the quality in Settings).
+
 ## Done
 - **Auto-pause**: a hidden tab or a window blur during play opens the pause menu (through the same `openPause()` as Esc, so never on the title, in the beat before game over, or on the game-over screen). It does not auto-resume.
 - **Full gamepad navigation** (`src/padnav.js`): d-pad and left stick (radial dead zone 0.5, repeat after 0.38 s then every 0.11 s) on the title (pick the water, down to "settings", A starts or opens), the pause menu, the settings card (slider, quality choice, checkbox, Back) and the draft (d-pad moves a ring across the cards, up takes it; X, Y, B still pick directly). A 2 px amber focus ring for pad and keyboard; the mouse clears it. Keyboard mirrors it (arrows on the title, in menus and in the draft).
