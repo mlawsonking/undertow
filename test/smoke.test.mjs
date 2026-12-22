@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createState as createGame, step, placePlayer, canDash, secondsToTicks, addEnemy, sampleFlow, waveComposition, makeRocks, isBossWave, applyUpgrade, pressureRate, makeRaceRocks, currentAt } from '../src/engine.js';
 import { GAME_TITLE, DEFAULTS, PARAMS, GAME, FLOW, ENEMY, M3, M4, SIM, UPGRADES, ARENA, ARENAS, arenaById, QUALITY, SETTINGS } from '../src/config.js';
-import { normalizeSettings, loadSettings, saveSettings, settingsDefaults, SETTINGS_KEY } from '../src/settings.js';
+import { normalizeSettings, normalizeTop, loadSettings, saveSettings, settingsDefaults, SETTINGS_KEY } from '../src/settings.js';
 import { createLoop } from '../src/loop.js';
 import { createHash } from 'node:crypto';
+import { boot, ev } from './dom-stub.mjs';
 // M1 tests run in sandbox mode (no enemy spawns), which is the M1 game exactly.
 const createState = (seed) => createGame(seed, { sandbox: true });
 
@@ -531,5 +532,50 @@ t('pause: the fixed-step loop runs no ticks while paused, so the engine does not
   assert.equal(loop.advance(0.1, true), 0); assert.equal(loop.advance(1 / 60 + 1e-9, false), 1, 'one frame after resuming is one tick, not a burst');
   run(60, false); assert.equal(s.tick, t0 + 60);
   assert.equal(createLoop(1 / 60).advance(10), 4, 'long hitches are capped');
+});
+// ---- the wiring (src/main.js), run against a stand-in browser: see dom-stub.mjs
+const ta = async (name, fn) => { try { await fn(); console.log('ok   ' + name); } catch (e) { fails++; console.error('FAIL ' + name + ': ' + e.message); } };
+const playing = async (opts) => { const b = await boot(root, opts); b.frames(5); b.key('Enter'); b.frames(5); assert.equal(b.game.mode, 'play'); return b; };
+const die = (b) => { const p = b.game.state.player; b.game.setHull(1); b.game.spawnEnemy('drifter', p.x, p.y); for (let i = 0; i < 300 && b.game.mode !== 'over'; i++) b.frames(1); assert.equal(b.game.mode, 'over'); };
+const openDraft = (b) => { const s = b.game.state; s.enemies = []; Object.assign(s.wave, { n: 1, queue: [], between: false }); b.frames(3); assert.ok(b.game.draft()); };
+await ta('graphics context lost: the loop survives, the run waits in the pause menu, and it goes on after the restore', async () => {
+  const b = await playing(); const lost = ev('webglcontextlost');
+  b.gl.stub.lost = true; b.frames(2); b.canvas.dispatchEvent(lost); b.frames(10);
+  assert.ok(lost.defaultPrevented, 'asks for the context back'); assert.equal(b.game.menu, 'pause');
+  const t0 = b.game.state.tick, note = b.$('pause').querySelector('.note'); assert.match(note.textContent, /graphics/i);
+  b.key('Escape'); b.frames(10); assert.equal(b.game.menu, 'pause', 'no resuming onto a dead picture'); assert.equal(b.game.state.tick, t0);
+  b.gl.stub.lost = false; b.canvas.dispatchEvent(ev('webglcontextrestored')); assert.doesNotMatch(note.textContent, /graphics/i);
+  const d0 = b.gl.stub.draws; b.key('Escape'); b.frames(30);
+  assert.equal(b.game.menu, null); assert.ok(b.game.state.tick >= t0 + 28, 'the same run goes on'); assert.ok(b.gl.stub.draws > d0);
+});
+await ta('graphics context lost on the title: nothing starts until it is back', async () => {
+  const b = await boot(root); b.frames(5); b.gl.stub.lost = true; b.frames(5); b.key('Enter'); b.$('arenas').children[1].click(); assert.equal(b.game.mode, 'title');
+  assert.match(b.$('msg').textContent, /graphics/i); b.gl.stub.lost = false; b.canvas.dispatchEvent(ev('webglcontextrestored')); assert.equal(b.$('msg').textContent, '');
+  const t0 = b.game.demoTick; b.frames(5); assert.ok(b.game.demoTick > t0); b.key('Enter'); assert.equal(b.game.mode, 'play');
+});
+await ta('a Space bar still held from the fight does not skip the score; a fresh press dives again', async () => {
+  const b = await playing(); die(b); for (let i = 0; i < 90; i++) { b.key(' ', { repeat: true }); b.frames(1); }
+  assert.equal(b.game.mode, 'over'); b.key(' '); assert.equal(b.game.mode, 'play');
+  const n = b.game.dashCount; b.key(' ', { repeat: true }); b.frames(2); assert.equal(b.game.dashCount, n + 1, 'held Space still dashes in play');
+});
+await ta('draft picks: top-row digits by position (AZERTY), and Enter on a card reached with Tab', async () => {
+  const b = await playing(); openDraft(b); b.key('&', { code: 'Digit1' }); b.frames(2); assert.equal(b.game.mods().picks.length, 1);
+  openDraft(b); b.$('cards').children[1].focus(); b.key('Enter'); b.frames(2); assert.equal(b.game.mods().picks.length, 2);
+});
+await ta('gamepads: the pad being pressed is used, losing it pauses the run, and a page that may not ask for pads still runs', async () => {
+  const b = await boot(root); b.pads([b.pad(), b.pad([0])]); b.frames(3); assert.equal(b.game.mode, 'play', 'second pad starts the run');
+  b.pads([b.pad(), b.pad()]); b.frames(3); assert.equal(b.game.menu, null); b.pads([b.pad(), null]); b.frames(2); assert.equal(b.game.menu, 'pause');
+  b.pads([b.pad([9])]); b.frames(2); assert.equal(b.game.menu, null, 'the other pad resumes'); b.frames(5); assert.equal(b.game.menu, null);
+  const c = await boot(root, { padsThrow: true }); c.frames(3); c.key('Enter'); c.frames(3); assert.equal(c.game.mode, 'play');
+});
+await ta('hiding the tab after a death silences the whirl hum', async () => {
+  const b = await playing({ audio: true }); die(b); const hum = b.sound.gains[2]; hum.value = 0.09; b.hide(true); assert.equal(hum.value, 0);
+});
+await ta('stored scores: junk rows and values are dropped, and the game-over table reads clean', async () => {
+  assert.deepEqual(normalizeTop('junk'), []); assert.deepEqual(normalizeTop([null, 5, { score: 'x' }, { score: Infinity }, { score: -3 }]), []);
+  assert.deepEqual(normalizeTop([{ score: 10 }, { score: 20, waves: 2, kills: 3, day: 'd' }]), [{ score: 20, waves: 2, kills: 3, day: 'd' }, { score: 10, waves: 0, kills: 0, day: '' }]);
+  const b = await playing({ storage: new Map([['fluid-arena-top5', '[{"score":500}]'], ['fluid-arena-best', 'Infinity']]) }); die(b);
+  assert.doesNotMatch(b.$('over').textContent, /undefined|NaN|\u221e/); assert.equal(normalizeSettings({ volume: null }).volume, SETTINGS.defaults.volume);
+  const c = await playing({ storage: 'blocked' }); die(c);
 });
 process.exit(fails ? 1 : 0);
