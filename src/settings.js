@@ -12,7 +12,7 @@ export function normalizeSettings(o) {
   const d = settingsDefaults();
   if (!o || typeof o !== 'object') return d;
   const v = Number(o.volume);
-  if (Number.isFinite(v)) d.volume = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+  if (o.volume !== null && Number.isFinite(v)) d.volume = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
   const q = o.quality;
   if (q === 'auto') d.quality = 'auto';
   else if (q !== null && q !== '' && Number.isInteger(Number(q)) && Number(q) >= 0 && Number(q) < QUALITY.levels.length) d.quality = Number(q);
@@ -31,4 +31,12 @@ export function loadSettings(getStorage) {
 // Returns true if the settings were stored.
 export function saveSettings(getStorage, s) {
   try { getStorage().setItem(SETTINGS_KEY, JSON.stringify(normalizeSettings(s))); return true; } catch { return false; }
+}
+
+// Coerce a stored top 5 into valid rows [{ score, waves, kills, day }], best first; junk rows are dropped.
+export function normalizeTop(a) {
+  const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  return (Array.isArray(a) ? a : []).filter((r) => r && n(r.score) > 0)
+    .map((r) => ({ score: n(r.score), waves: n(r.waves), kills: n(r.kills), day: String(r.day || '') }))
+    .sort((x, y) => y.score - x.score || y.waves - x.waves).slice(0, 5);
 }

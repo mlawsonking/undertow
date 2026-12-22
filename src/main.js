@@ -11,7 +11,7 @@ import { createFluid } from './sim.js';
 import { createState, step, placePlayer, canDash, addEnemy, sampleFlow, isBossWave, currentAt, TICK_HZ } from './engine.js';
 import { createPanel } from './panel.js';
 import { createAudio } from './audio.js';
-import { loadSettings, saveSettings, normalizeSettings, SETTINGS_KEY } from './settings.js';
+import { loadSettings, saveSettings, normalizeSettings, normalizeTop, SETTINGS_KEY } from './settings.js';
 import { createLoop } from './loop.js';
 import { chooseBannerSlot, bossBox, bannerRect, BANNER_SLOTS } from './banner.js';
 import { padDirection, createNavRepeat } from './padnav.js';
@@ -102,11 +102,11 @@ resize();
 addEventListener('resize', resize);
 
 // ---- best score and top 5, per arena (storage may throw: private mode, blocked site data)
-const loadBest = (id = state.arenaId) => { try { return Number(localStorage.getItem(arenaKey(BEST_KEY, id))) || 0; } catch { return 0; } };
+const loadBest = (id = state.arenaId) => { try { const v = Number(localStorage.getItem(arenaKey(BEST_KEY, id))); return Number.isFinite(v) ? v : 0; } catch { return 0; } };
 const saveBest = (v, id = state.arenaId) => { try { localStorage.setItem(arenaKey(BEST_KEY, id), String(v)); } catch { /* ignore */ } };
 // local top 5: [{ score, waves, kills, day }]
 function loadTop(id = state.arenaId) {
-  try { const a = JSON.parse(localStorage.getItem(arenaKey(TOP_KEY, id)) || '[]'); return Array.isArray(a) ? a.filter((r) => r && typeof r.score === 'number').slice(0, 5) : []; } catch { return []; }
+  try { return normalizeTop(JSON.parse(localStorage.getItem(arenaKey(TOP_KEY, id)) || '[]')); } catch { return []; }
 }
 function saveTop(list, id = state.arenaId) { try { localStorage.setItem(arenaKey(TOP_KEY, id), JSON.stringify(list)); } catch { /* ignore */ } }
 function recordTop(run, id = state.arenaId) {
@@ -681,7 +681,7 @@ function openPause() {
 // the title, during the beat before game over, or on the game-over screen: openPause refuses those).
 let autoPauses = 0;
 function autoPause() { if (openPause()) autoPauses++; }
-document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { autoPause(); audio.whirl(0); } }); // no frames run while hidden: after a death the hum would hold its last note
 addEventListener('blur', (e) => { if (e.target === window) autoPause(); });
 function openSettings(from) {
   if (menu === 'settings') return;
