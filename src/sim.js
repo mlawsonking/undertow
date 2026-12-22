@@ -351,7 +351,7 @@ export function createFluid(gl, SIM, arena, FLOW) {
 
   // Returns the flow grid requested last tick (zero flow right after a reset).
   function takeFlow() {
-    if (!pending) return flow;
+    if (!pending || !fence) return flow; // no fence: the graphics context was lost mid-frame
     const t0 = performance.now();
     if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) rb.readyWithoutWait++;
     gl.deleteSync(fence); fence = null;

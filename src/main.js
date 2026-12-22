@@ -52,20 +52,46 @@ function fail(reason) {
   $('prompt').hidden = true;
 }
 
+function buildGraphics() {
+  fluid = createFluid(gl, SIM, ARENA, FLOW);
+  draw = createDisplay(gl, ARENA, [SIM.dyeW, SIM.dyeH]);
+  clear(gl);
+}
 const r = initRender(canvas);
 if (!r.ok) fail(r.reason);
 else {
   try {
     gl = r.gl;
-    fluid = createFluid(gl, SIM, ARENA, FLOW);
-    draw = createDisplay(gl, ARENA, [SIM.dyeW, SIM.dyeH]);
-    clear(gl);
+    buildGraphics();
   } catch (e) {
     gl = null; fluid = null;
     fail('The fluid could not start on this device (' + String(e.message).slice(0, 120) + ').');
   }
 }
 const ok = !!fluid;
+
+// The browser can take the graphics context away (driver reset, sleep, too many 3D pages) and give it
+// back later. Until then nothing ticks or draws (the run waits in the pause menu); then the fluid is
+// rebuilt and the run goes on, in clear water.
+let gfxLost = false;
+function graphicsLost() {
+  if (gfxLost) return;
+  gfxLost = true; autoPause();
+  gfxNote('The graphics chip was reset. Waiting for it to come back; if it does not, reload the page.');
+}
+function graphicsBack() {
+  try {
+    buildGraphics();
+    fluid.setQuality(LEVELS[Q.level]);
+    gfxLost = false; syncFluidTo(mode === 'title' ? demo : state); gfxNote('');
+  } catch { gfxNote('The graphics chip was reset and could not be started again. Please reload the page.'); }
+}
+function gfxNote(text) {
+  const n = pauseEl.querySelector('.note'); if (gfxNote.normal == null) gfxNote.normal = n.textContent;
+  n.textContent = text || gfxNote.normal; $('msg').textContent = text;
+}
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (ok) graphicsLost(); }); // without preventDefault it never comes back
+canvas.addEventListener('webglcontextrestored', () => { if (ok) graphicsBack(); });
 
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -178,7 +204,7 @@ function newRun(seed, arena = selectedArena) {
   syncFluidTo(state);
 }
 function start() {
-  if (mode !== 'title' || !ok) return;
+  if (mode !== 'title' || !ok || gfxLost) return;
   closeMenus();
   mode = 'play';
   $('ui').hidden = true; $('hud').hidden = false; $('setBtn').hidden = true;
@@ -248,6 +274,7 @@ const toArena = (cx, cy) => ({ x: (cx / innerWidth) * ARENA.w, y: (cy / innerHei
 let aim = { x: ARENA.w / 2, y: ARENA.h / 2 };
 function primary() { // the one "go" action outside play
   audio.init();
+  if (gfxLost) return true;
   if (menu) return true; // a menu is open: clicks and Enter belong to it
   if (mode === 'title') { start(); return true; }
   if (mode === 'over' || overAt >= 0) { if (canRestart()) restart(); return true; }
@@ -487,6 +514,7 @@ function stateHash(s) { // FNV-1a over the engine state as JSON
 const sprites = [];
 let lastView = null;
 function render(dt = 0) {
+  if (gfxLost) return;
   const s = mode === 'title' ? demo : state;
   sprites.length = 0;
   const warnT = Math.max(1, Math.round(GAME.warn * TICK_HZ));
@@ -637,7 +665,7 @@ function syncPanelStatus(dt) {
 
 // ---- pause menu and settings card
 const pauseEl = $('pause'), setEl = $('settings');
-const isFrozen = () => paused || menu === 'pause' || (menu === 'settings' && settingsFrom === 'pause');
+const isFrozen = () => paused || gfxLost || menu === 'pause' || (menu === 'settings' && settingsFrom === 'pause');
 for (const el of [pauseEl, setEl, $('setBtn')]) el.addEventListener('pointerdown', (e) => e.stopPropagation());
 function openPause() {
   if (mode !== 'play' || menu || overAt >= 0 || state.phase !== 'play') return false;
@@ -668,7 +696,7 @@ function closeMenus() {
 }
 function menuBack() {
   if (menu === 'settings' && settingsFrom === 'pause') { setEl.hidden = true; menu = 'pause'; settingsFrom = null; pauseEl.hidden = false; focusRing(pauseEl.querySelector('[data-act=settings]')); }
-  else closeMenus();
+  else if (!gfxLost || menu === 'settings') closeMenus(); // no resuming onto a dead picture
 }
 const menuItems = () => [...(menu === 'pause' ? pauseEl : setEl).querySelectorAll('button, input, select')];
 function menuFocus(d) {
@@ -688,7 +716,7 @@ function menuActivate() {
 }
 pauseEl.addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'resume') closeMenus(); else if (act === 'settings') openSettings('pause'); else if (act === 'quit') toTitle();
+  if (act === 'resume') menuBack(); else if (act === 'settings') openSettings('pause'); else if (act === 'quit') toTitle();
 });
 setEl.querySelector('[data-act=back]').addEventListener('click', () => menuBack());
 $('setBtn').addEventListener('click', (e) => { if (mode === 'title' && !menu) openSettings('title'); if (e.detail > 0) setInput('mouse'); });
@@ -714,6 +742,7 @@ applySettings();
 
 let lastFlow = null;
 function frame(t) {
+  if (gl.isContextLost()) graphicsLost();
   if (lastT) { frames.push(t - lastT); if (frames.length > 1200) frames.shift(); }
   const frozenNow = isFrozen();
   if (lastT && fluid) {
