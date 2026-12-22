@@ -178,6 +178,7 @@ function syncDraft() {
     const kb = document.createElement('kbd'); kb.textContent = (i + 1) + ' · ' + PAD_LABEL[i];
     b.append(kb, n, t);
     b.addEventListener('pointerdown', (e) => { e.stopPropagation(); audio.init(); pendingPick = i; });
+    b.addEventListener('click', (e) => { if (e.detail === 0) pendingPick = i; }); // Enter on a card reached with Tab
     cardsEl.appendChild(b);
   });
   if (lastInput === 'pad') moveDraftRing(0);
@@ -314,7 +315,8 @@ $('mute').addEventListener('pointerdown', (e) => e.stopPropagation());
 $('mute').addEventListener('click', (e) => { audio.init(); audio.toggleMute(); syncMute(); if (e.detail > 0) e.currentTarget.blur(); });
 const isButton = (el) => !!el && el !== document.body && (el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'SELECT');
 addEventListener('keydown', (e) => {
-  if (e.repeat && (e.key === 'Escape' || e.key === 'p' || e.key === 'P' || e.key === 'Enter')) { e.preventDefault(); return; } // a held key acts once
+  // a held key acts once; a held Space still dashes again in play, but never leaves the title or the score
+  if (e.repeat && (/^(Escape|Enter|[pmt])$/i.test(e.key) || (e.code === 'Space' && !menu && mode !== 'play'))) { e.preventDefault(); return; }
   setInput('key');
   const esc = e.key === 'Escape', pk = e.key === 'p' || e.key === 'P';
   if (menu) { // menus own the keyboard (Tab, Enter and Space work on their controls)
@@ -335,7 +337,8 @@ addEventListener('keydown', (e) => {
   if (mode === 'title' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); titleNav(e.key.slice(5).toLowerCase()); return; }
   if (mode === 'play' && state.draft && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); moveDraftRing(e.key === 'ArrowLeft' ? -1 : 1); return; }
   if (mode === 'play' && state.draft && (e.key === 'ArrowUp' || e.key === 'Enter') && draftSel >= 0) { e.preventDefault(); takeDraftRing(); return; }
-  if (e.key === '1' || e.key === '2' || e.key === '3') { if (mode === 'play' && state.draft) pendingPick = Number(e.key) - 1; }
+  const digit = /^[123]$/.test(e.key) ? e.key : (/^Digit([123])$/.exec(e.code) || [])[1]; // by position too: AZERTY needs Shift for digits
+  if (digit) { if (mode === 'play' && state.draft) pendingPick = Number(digit) - 1; }
   else if (e.key === 'Enter') primary();
   else if (e.code === 'Space') { e.preventDefault(); if (!primary()) pendingDash = {}; }
   else if (e.key === 't' || e.key === 'T') panel.toggle();
