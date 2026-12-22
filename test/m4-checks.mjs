@@ -173,7 +173,8 @@ try {
     await sleep(350); await page.evaluate(() => { window.__pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) }; }); await sleep(250); };
   await startBtn(); pz.padA = await snap(); await sleep(1000); pz.padB = await snap();
   await startBtn(); await sleep(700); pz.padResumed = await snap();
-  await page.evaluate(() => { window.__pad = null; });
+  await page.evaluate(() => { window.__pad = null; }); await sleep(300);
+  await G(page, 'closeMenus'); // the pad in use going away pauses the run; go on without it
   await G(page, 'pause', true);
   const frozen = (a, b) => a.menu === 'pause' && a.visible && b.tick === a.tick && b.dye === a.dye;
   rec('d_pause_freezes_engine', pz.running1.tick > pz.running0.tick && frozen(pz.escA, pz.escB) && pz.resumed.menu === null && pz.resumed.tick > pz.escB.tick &&

@@ -363,10 +363,21 @@ function titleActivate() {
 }
 let padWasDown = false; const padPick = [false, false, false]; const padPrev = {};
 const navRepeat = createNavRepeat();
+// The pad in use: the last one a button was pressed on (another pad, or a receiver that only looks like
+// one, may sit first in the list). Asking for pads can throw where a page may not use them.
+let padIndex = -1;
+function currentPad() {
+  let pads = [];
+  try { pads = [...((navigator.getGamepads && navigator.getGamepads()) || [])].filter((p) => p && p.connected !== false); } catch { /* not allowed here */ }
+  const pressed = (p) => !!p && (p.buttons || []).some((b) => b && b.pressed);
+  let gp = pads.find((p) => (p.index ?? 0) === padIndex) || null;
+  if (!gp && padIndex >= 0 && lastInput === 'pad') autoPause(); // the pad in use went away: a dead battery should not cost the run
+  if (!pressed(gp)) gp = pads.find(pressed) || gp || pads[0] || null;
+  padIndex = gp ? gp.index ?? 0 : -1;
+  return gp;
+}
 function pollPad(dt = 0) {
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  let gp = null;
-  for (const p of pads || []) if (p && p.connected !== false) { gp = p; break; }
+  const gp = currentPad();
   if (!gp) { padWasDown = false; navRepeat.reset(); return; }
   const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, m = Math.hypot(ax, ay);
   const b = gp.buttons || [];
