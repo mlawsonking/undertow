@@ -789,6 +789,7 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 if (ok) requestAnimationFrame(frame);
+document.body.classList.remove('loading'); // every listener is in: the title's prompt and buttons can show (index.html hides them until now)
 
 // ---- test hooks
 const pct = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };

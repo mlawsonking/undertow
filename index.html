@@ -92,6 +92,8 @@
   .card.pf{border-color:#ffd27a;background:rgba(14,30,56,.9)}
   body.reduced #prompt{animation:none}
   body.menu-open #banner{visibility:hidden}
+  /* until src/main.js has wired the input, a press would do nothing: show no "dive" prompt or buttons yet */
+  body.loading #prompt,body.loading .arenaHint,body.loading #setBtn,body.loading #mute{visibility:hidden}
   /* short windows (a laptop with a docked console, a phone on its side): the title and the score must
      fit, so the spacing and the big type shrink; below that they start at the top and never off it */
   .screen{justify-content:safe center;overflow-y:auto}
@@ -117,7 +119,7 @@
   #panel button{margin-top:8px;width:100%;padding:5px;background:#123;color:#cfe;border:1px solid #357;border-radius:5px;cursor:pointer}
 </style>
 </head>
-<body>
+<body class="loading">
 <canvas id="c"></canvas>
 <div id="hud" hidden>
   <div id="hull"></div>

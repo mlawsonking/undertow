@@ -574,6 +574,14 @@ await ta('gamepads: the pad being pressed is used, losing it pauses the run, and
   b.pads([b.pad([9])]); b.frames(2); assert.equal(b.game.menu, null, 'the other pad resumes'); b.frames(5); assert.equal(b.game.menu, null);
   const c = await boot(root, { padsThrow: true }); c.frames(3); c.key('Enter'); c.frames(3); assert.equal(c.game.mode, 'play');
 });
+await ta('the title shows its controls only once the page acts on them (no dead "Enter to dive" while the scripts load)', async () => {
+  const html = readFileSync(join(root, 'index.html'), 'utf8'), css = ((html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(html, /<body class="loading">/, 'the page starts marked as loading');
+  const hidden = /([^{}]+)\{[^}]*visibility:hidden[^}]*\}/g, under = [...css.matchAll(hidden)].flatMap((m) => m[1].split(',').map((x) => x.trim())).filter((x) => x.startsWith('body.loading '));
+  for (const id of ['#prompt', '#setBtn', '#mute', '.arenaHint']) assert.ok(under.includes('body.loading ' + id), id + ' is hidden while loading');
+  const b = await boot(root); assert.equal(b.doc.body.classList.contains('loading'), false, 'shown once the wiring is in'); b.key('Enter'); assert.equal(b.game.mode, 'play');
+  const c = await boot(root, { webgl: false }); assert.equal(c.doc.body.classList.contains('loading'), false); assert.match(c.$('msg').textContent, /WebGL2/);
+});
 await ta('hiding the tab after a death silences the whirl hum', async () => {
   const b = await playing({ audio: true }); die(b); const hum = b.sound.gains[2]; hum.value = 0.09; b.hide(true); assert.equal(hum.value, 0);
 });
