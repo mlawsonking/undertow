@@ -399,6 +399,61 @@ try {
       }
       rec('h_short_windows', pass, out);
     }
+    // ---------------------------------------------------------------- h2. tiny windows (QA pass 3)
+    // The games hub's 16:10 frame in a 380 px tall browser gives about 352x220 or 363x227. There every
+    // screen fits the window with no text under the "settings" and "sound" buttons; a control the keyboard
+    // or the pad moves to in a card that scrolls is brought into view; a click on the title still dives;
+    // and a screen taller than the window (352x160 here) scrolls with the wheel.
+    {
+      const TOP5 = () => { try { localStorage.setItem('fluid-arena-top5', JSON.stringify([5, 4, 3, 2, 1].map((i) => ({ score: 1000 * i, waves: i, kills: 10 * i, day: '2026-12-01' })))); } catch { /* ignore */ } };
+      const toOver = (page, fresh) => page.evaluate((fresh) => { const g = window.__game; if (fresh) { g.start(); g.reset(3, 'basin'); } g.step(2); g.setHull(1); const p = g.state.player; g.spawnEnemy('heavy', p.x + 4, p.y); for (let i = 0; i < 400 && g.mode !== 'over'; i++) g.step(1); return g.mode; }, fresh);
+      const out = {}; let pass = true;
+      for (const [w, h] of [[352, 220], [363, 227]]) {
+        const { page, context } = await open(w, h, { init: TOP5 });
+        // the text boxes of a screen: all inside the window, none under a visible corner button
+        const lay = (sel) => page.evaluate((sel) => {
+          const box = (e) => e.getBoundingClientRect();
+          const btns = ['setBtn', 'mute'].map((id) => document.getElementById(id)).filter((b) => !b.hidden && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').map(box);
+          const els = [...document.querySelectorAll(sel + ' *')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+          const r = els.map(box), hit = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          const under = els.filter((e, i) => btns.some((b) => hit(r[i], b))).map((e) => e.id || e.className || e.tagName);
+          return { top: Math.round(Math.min(...r.map((b) => b.top))), bottom: Math.round(Math.max(...r.map((b) => b.bottom))), left: Math.round(Math.min(...r.map((b) => b.left))), right: Math.round(Math.max(...r.map((b) => b.right))), w: innerWidth, h: innerHeight, under };
+        }, sel);
+        const ok1 = (f) => f.top >= 0 && f.bottom <= f.h && f.left >= 0 && f.right <= f.w && f.under.length === 0;
+        // the focused control, not scrolled to by the test: in the window, and the one a click there would hit
+        const seen = () => page.evaluate(() => { const el = document.activeElement, r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return { el: el.dataset.act || el.id, ok: r.top >= 0 && r.bottom <= innerHeight && !!hit && (hit === el || el.contains(hit) || hit.contains(el)) }; });
+        const r = {};
+        r.title = await lay('#ui');
+        await page.keyboard.press('Escape'); r.settingsOpen = (await V(page, 'menu')) === 'settings';
+        r.settingsKeys = [];
+        for (let i = 0; i < 2; i++) { await page.keyboard.press('ArrowUp'); r.settingsKeys.push(await seen()); } // from the first control: Back, then the checkbox
+        await page.keyboard.press('Escape'); r.settingsClosed = (await V(page, 'menu')) === null;
+        await page.mouse.click(Math.round(w / 2), 20); r.clickDives = (await V(page, 'mode')) === 'play';
+        await page.evaluate(() => { const g = window.__game; g.reset(3, 'basin'); g.step(2); });
+        await G(page, 'openPause'); r.pauseKeys = [];
+        for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowDown'); r.pauseKeys.push(await seen()); }
+        await G(page, 'closeMenus');
+        await page.evaluate(() => { const g = window.__game, s = g.state; s.enemies = []; Object.assign(s.wave, { n: 1, queue: [], between: false }); g.step(3); });
+        r.draftShown = !!(await G(page, 'draft')); r.draft = await lay('#draft');
+        await page.evaluate(() => { window.__game.pick(0); });
+        r.overShown = (await toOver(page, false)) === 'over'; r.over = await lay('#over');
+        const ok = ok1(r.title) && r.settingsOpen && [...r.settingsKeys, ...r.pauseKeys].every((c) => c.ok) && r.settingsKeys[0].el === 'back' &&
+          r.draftShown && ok1(r.draft) && r.overShown && ok1(r.over) && r.settingsClosed && r.clickDives;
+        pass = pass && ok; out[`${w}x${h}`] = { ok, ...r };
+        await context.close();
+      }
+      {
+        const { page, context } = await open(352, 160, { init: TOP5 });
+        const st = () => page.evaluate(() => { const o = document.getElementById('over'), a = document.getElementById('again').getBoundingClientRect(); return { scrollTop: Math.round(o.scrollTop), overflow: o.scrollHeight - o.clientHeight, againBottom: Math.round(a.bottom), h: innerHeight, pointerEvents: getComputedStyle(o).pointerEvents }; });
+        const r = { overShown: (await toOver(page, true)) === 'over' };
+        r.before = await st(); await page.mouse.move(176, 80); await page.mouse.wheel(0, 600); await sleep(300); r.after = await st();
+        const ok = r.overShown && r.before.overflow > 0 && r.after.scrollTop > 0 && r.after.againBottom <= r.after.h && r.after.pointerEvents === 'none';
+        pass = pass && ok; out['352x160_wheel'] = { ok, ...r };
+        await context.close();
+      }
+      rec('h2_tiny_windows', pass, out);
+    }
   }
 
   // ---------------------------------------------------------------- screenshots

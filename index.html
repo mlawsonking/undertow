@@ -111,6 +111,40 @@
     #oTop li{padding:1px 10px}
     #again{margin:.4em 0 0}
   }
+  /* very short windows (the games hub's 16:10 frame in a 380 px tall browser is about 350x220): the type
+     and the spacing scale down again so every screen fits above the "settings" and "sound" buttons */
+  @media (max-height:300px){
+    .screen{padding:4px 10px 22px}
+    h1{font-size:min(clamp(2.6rem,7vw,6rem),11vh);line-height:1}
+    .tag{font-size:.7rem;line-height:1.25;margin:.2em 0 .35em}
+    #prompt{font-size:.7rem;margin:0}
+    #prompt small{font-size:.62rem;line-height:1.25;margin-top:.25em}
+    #arenas{margin-top:.4em;gap:8px}
+    .arena{padding:4px 8px}
+    .arena b{font-size:.72rem;margin-bottom:1px}
+    .arena span{font-size:.62rem;line-height:1.2}
+    .arenaHint{font-size:.62rem;margin:.25em 0 0}
+    #over h2{font-size:1rem;margin:0}
+    #oScore{font-size:min(4rem,13vh);line-height:1.1}
+    #oStats{font-size:.75rem;margin:.1em 0 .4em}
+    #oTopBox{margin:0 0 .4em;padding:3px 10px}
+    #oTopBox h3{font-size:10px;margin:0 0 .2em}
+    #oTop li{padding:0 10px;font-size:.75rem}
+    #again{margin:.2em 0 0}
+    #setBtn,#mute{bottom:4px}
+    #draft{bottom:22px}
+    #draft .dh{font-size:10px;margin-bottom:5px}
+  }
+  /* narrow windows: the three draft cards and the three waters share the width instead of running off it */
+  @media (max-width:640px){
+    #cards{gap:8px;max-width:calc(100vw - 16px)}
+    .card{padding:7px 8px;min-width:0}
+    .card kbd{font-size:10px;margin-bottom:2px}
+    .card b{font-size:13px;margin-bottom:2px}
+    .card span{font-size:11px;line-height:1.25}
+    #arenas{max-width:100%}
+    .arena{min-width:0}
+  }
   #panel{position:fixed;top:92px;right:12px;width:270px;max-width:calc(100vw - 24px);max-height:calc(100vh - 110px);overflow:auto;box-sizing:border-box;padding:10px 12px;background:rgba(6,14,28,.85);border:1px solid rgba(140,200,255,.25);border-radius:8px;font-size:12px;z-index:2}
   #panel .ph{font-weight:600;margin-bottom:6px;opacity:.8}
   #panel label{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:4px 0}

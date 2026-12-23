@@ -2236,6 +2236,145 @@
         }
       }
     },
+    "h2_tiny_windows": {
+      "pass": true,
+      "352x220": {
+        "ok": true,
+        "title": {
+          "top": 4,
+          "bottom": 198,
+          "left": 10,
+          "right": 342,
+          "w": 352,
+          "h": 220,
+          "under": []
+        },
+        "settingsOpen": true,
+        "settingsKeys": [
+          {
+            "el": "back",
+            "ok": true
+          },
+          {
+            "el": "sRed",
+            "ok": true
+          }
+        ],
+        "settingsClosed": true,
+        "clickDives": true,
+        "pauseKeys": [
+          {
+            "el": "settings",
+            "ok": true
+          },
+          {
+            "el": "quit",
+            "ok": true
+          },
+          {
+            "el": "resume",
+            "ok": true
+          }
+        ],
+        "draftShown": true,
+        "draft": {
+          "top": 92,
+          "bottom": 190,
+          "left": 9,
+          "right": 343,
+          "w": 352,
+          "h": 220,
+          "under": []
+        },
+        "overShown": true,
+        "over": {
+          "top": 5,
+          "bottom": 197,
+          "left": 36,
+          "right": 316,
+          "w": 352,
+          "h": 220,
+          "under": []
+        }
+      },
+      "363x227": {
+        "ok": true,
+        "title": {
+          "top": 7,
+          "bottom": 202,
+          "left": 10,
+          "right": 353,
+          "w": 363,
+          "h": 227,
+          "under": []
+        },
+        "settingsOpen": true,
+        "settingsKeys": [
+          {
+            "el": "back",
+            "ok": true
+          },
+          {
+            "el": "sRed",
+            "ok": true
+          }
+        ],
+        "settingsClosed": true,
+        "clickDives": true,
+        "pauseKeys": [
+          {
+            "el": "settings",
+            "ok": true
+          },
+          {
+            "el": "quit",
+            "ok": true
+          },
+          {
+            "el": "resume",
+            "ok": true
+          }
+        ],
+        "draftShown": true,
+        "draft": {
+          "top": 99,
+          "bottom": 197,
+          "left": 15,
+          "right": 348,
+          "w": 363,
+          "h": 227,
+          "under": []
+        },
+        "overShown": true,
+        "over": {
+          "top": 8,
+          "bottom": 201,
+          "left": 42,
+          "right": 322,
+          "w": 363,
+          "h": 227,
+          "under": []
+        }
+      },
+      "352x160_wheel": {
+        "ok": true,
+        "overShown": true,
+        "before": {
+          "scrollTop": 0,
+          "overflow": 50,
+          "againBottom": 188,
+          "h": 160,
+          "pointerEvents": "none"
+        },
+        "after": {
+          "scrollTop": 50,
+          "overflow": 50,
+          "againBottom": 138,
+          "h": 160,
+          "pointerEvents": "none"
+        }
+      }
+    },
     "h_console_errors": {
       "pass": true,
       "consoleErrors": 0,

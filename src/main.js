@@ -298,7 +298,8 @@ function ring(el) {
   if (ringEl && ringEl !== t) ringEl.classList.remove('pf');
   ringEl = t; if (t) t.classList.add('pf');
 }
-function focusRing(el) { if (!el) return; el.focus({ preventScroll: true }); if (lastInput !== 'mouse') ring(el); else ring(null); }
+// focus without the browser's jump, then bring the control into view if its screen or card scrolls (a short window)
+function focusRing(el) { if (!el) return; el.focus({ preventScroll: true }); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (lastInput !== 'mouse') ring(el); else ring(null); }
 // control hints follow the input in use (keyboard and mouse, or gamepad)
 function syncHints() {
   const pad = lastInput === 'pad';
@@ -312,6 +313,15 @@ addEventListener('pointerdown', (e) => {
   if (primary()) return;
   if (e.button === 0) { aim = toArena(e.clientX, e.clientY); pendingDash = {}; }
 });
+// The title and the score screen let the pointer through to the arena (pointer-events:none: the cursor
+// stays the crosshair and a click anywhere dives), so a wheel over them never reaches them: when one is
+// taller than the window, scroll it by hand. Menus take the pointer themselves and scroll on their own.
+addEventListener('wheel', (e) => {
+  if (menu) return;
+  const s = [$('over'), $('ui')].find((el) => !el.hidden);
+  if (!s || s.scrollHeight <= s.clientHeight) return;
+  s.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? s.clientHeight : 1);
+}, { passive: true });
 const panel = createPanel(document.body, params);
 $('mute').addEventListener('pointerdown', (e) => e.stopPropagation());
 $('mute').addEventListener('click', (e) => { audio.init(); audio.toggleMute(); syncMute(); if (e.detail > 0) e.currentTarget.blur(); });
